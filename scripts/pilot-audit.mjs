@@ -201,6 +201,11 @@ async function reviewAudit() {
   assert.equal(review.evidence[2].correction, good);
   assert.equal(review.evidence[2].quote, 'We is');
   checkReview(fixed, reply(...ok, sample(good, 'are')), 3, true);
+  const short = checkReview(fixed, reply(sample("I'm", 'am'), sample('My friend is', 'is'), sample('We are', 'are')), 3, true);
+  assert.deepEqual(short.evidence.map(e => e.quote), [a, b, good]);
+  assert.throws(() => verifyReview(lessons[0], 48, fixed, reply(sample('We are', 'is'))));
+  assert.throws(() => verifyReview(lessons[0], 48, partial, reply(sample('We is', 'is'))));
+  assert.throws(() => verifyReview(lessons[0], 48, 'He is fine. She is ready.', reply(sample('is', 'is'))));
   checkReview('I like music. We study here. We read books. I love tea.', reply(), 0, false);
   checkReview([a, a, a, a].join(' '), reply(...Array(4).fill(sample(a, 'am'))), 1, false);
   checkReview(fixed, { ...reply(...ok, sample(good, 'are')), onTopic: false }, 3, false);

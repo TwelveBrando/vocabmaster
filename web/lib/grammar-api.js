@@ -56,7 +56,7 @@ function instruction(i, slot) {
     slot === 48
       ? i === 2
         ? 'One Russian string per row: в [месте]|[один предмет и несколько других]|[другой предмет и несколько иных]. Near and far groups must be distinct.'
-        : 'One Russian string per row: a short everyday situation starting Вы … with room to introduce a group or hold a dialogue. No answers.'
+        : 'One Russian string per row. Write a natural 5–10 word situation starting Вы, where a group meets in a specific everyday setting. One simple clause, no commas, no pronouns except Вы, no trailing punctuation, no answers. The learner will introduce the group or start a dialogue.'
       : i === 2
         ? 'Exactly six strings per row: singular English count noun, Russian singular, Russian plural, English identifying detail starting with for, from, in, with, on, at or near, English plural, exact Russian translation of the detail. Example ["pen","ручка","ручки","for drawing","pens","для рисования"]. All six must describe the same thing.'
         : 'Exactly two strings per row: an English complement for a person with be, then an exact Russian translation without subject, valid for I, he, she, we, they and you. Use prepositional phrases of place, purpose, time or state. Example ["at the cinema","в кино"]. No subjects, finite verbs, contractions or punctuation.';
@@ -143,6 +143,23 @@ function plausible(category, quote) {
   if (!new RegExp('[a-z]' + form + ' [a-z]').test(q)) return false;
   return !/\b(we|you|they)( is | am |'s )|\bi (is|are) |\b(he|she|it) (am|are) /.test(q);
 }
+// A model may quote only "I'm" or "We are". Use the original sentence only if
+// the quoted verb itself matches the category and its context is unambiguous.
+function completeQuote(answer, quote, category) {
+  const form = { am: /(?:\bam|'m)$/, is: /(?:\bis|'s)$/, are: /(?:\bare|'re)$/ }[category];
+  if (!form || !form.test(normal(quote))) return null;
+  const matches = [];
+  for (const [sentence] of answer.matchAll(/[^.!?\n]+[.!?]*/g)) {
+    const pos = sentence.indexOf(quote);
+    if (pos < 0) continue;
+    if (/^[a-z]/i.test(quote) && /[a-z]$/i.test(sentence.slice(0, pos))) continue;
+    const rest = sentence.slice(pos + quote.length);
+    if (!/^\s+[a-z]/i.test(rest)) continue;
+    if (pos !== sentence.lastIndexOf(quote) || !plausible(category, sentence)) return null;
+    matches.push(sentence.trim());
+  }
+  return matches.length === 1 ? matches[0] : null;
+}
 export function verifyReview(lesson, slot, answer, result) {
   const i = lessons.indexOf(lesson),
     writing = slot === 48;
@@ -180,14 +197,18 @@ export function verifyReview(lesson, slot, answer, result) {
       (!e.valid && !e.correction.trim())
     )
       throw Error('invalid evidence');
-    if (e.valid && !plausible(e.category, e.quote)) throw Error('mismatch');
-    const sentence = sentences.find((x) => (' ' + x + ' ').includes(' ' + normal(e.quote) + ' '));
-    const key = e.category + ' ' + (sentence || normal(e.quote));
+    let quote = e.quote;
+    if (e.valid && !plausible(e.category, quote)) {
+      quote = completeQuote(answer, quote, e.category);
+      if (!quote) throw Error('mismatch');
+    }
+    const sentence = sentences.find((x) => (' ' + x + ' ').includes(' ' + normal(quote) + ' '));
+    const key = e.category + ' ' + (sentence || normal(quote));
     if (seen.has(key)) continue;
     seen.add(key);
     if (e.valid) counts[e.category]++;
     evidence.push({
-      quote: e.quote,
+      quote,
       category: e.category,
       valid: e.valid,
       reason: e.reason,
@@ -271,7 +292,9 @@ export function grammarRoute(provider = groq) {
       };
       const generate = action === 'generate';
       const categories = slot === 48 ? targets[i] : ['answer'];
-      const system = generate ? instruction(i, slot) : slot === 48 ? writingPrompt : reviewPrompt;
+      let system = generate ? instruction(i, slot) : slot === 48 ? writingPrompt : reviewPrompt;
+      if (!generate && slot === 48 && i === 0)
+        system += ' For each valid occurrence quote the WHOLE original sentence, including the subject and words after the verb. Never quote a verb by itself. Ignore greetings without a verb. Check that the quote contains the verb in its category. For contractions I’m means am, ’s means is, ’re means are.';
       const data = generate ? { ...meta, recent } : { ...meta, task, answer, categories };
       const schema = generate ? proposal : grade(categories);
       // Share the original timeout and count every provider call, including a retry.
