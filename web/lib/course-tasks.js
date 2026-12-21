@@ -18,8 +18,8 @@ export function requestedBlocks(slot, scope) {
   return scope === 'set' ? Array.from({length: 9}, (_, i) => i) : [Math.floor(slot / 6)];
 }
 
-export function courseInstruction(unit, slot, scope, missing) {
-  const groups = requestedBlocks(slot, scope).filter(b => !missing || missing[b]).map(b => {
+export function courseInstruction(unit, slot, scope, missing, ids = requestedBlocks(slot, scope)) {
+  const groups = ids.filter(b => !missing || missing[b]).map(b => {
     const n = missing ? missing[b] + 1 : b === 8 ? 2 : scope === 'item' ? 3 : scope === 'set' ? 7 : 8;
     return 'b' + b + ' (' + n + ' strings): ' + formats[b] + (b === 4 ? ' Specifically, ' + unit.change + '.' : '');
   });
@@ -29,7 +29,7 @@ export function courseInstruction(unit, slot, scope, missing) {
     'Use simple English, different concrete situations and vocabulary, no repeats of recent examples or other blocks. Use ___ only for gaps. No alternate answers separated by slash.',
     'Every cue and why MUST contain Cyrillic text. cue = Russian hint (2-6 words). why = Russian reason for the correct form (4-9 words). Never reveal the answer in a cue.',
     ...groups,
-    ...((missing ? missing[8] : slot === 48 || scope === 'set') ? ['Writing criteria: ' + writingRule(unit)] : []),
+    ...((missing ? missing[8] : ids.includes(8)) ? ['Writing criteria: ' + writingRule(unit)] : []),
   ].join('\n');
 }
 

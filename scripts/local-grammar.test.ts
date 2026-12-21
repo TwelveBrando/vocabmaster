@@ -50,12 +50,12 @@ globalThis.fetch = async (_, opts) => {
   const handler = grammarRoute(async (system:string) => {
     calls++;
     assert.ok(system.includes(units[payload.lesson].topic));
-    if (repair && !system.includes('b0 (')) {
+    if (repair && system.includes('b1 (') && !system.includes('b0 (')) {
       assert.ok(system.includes('b1 (2 strings)'));
       assert.ok(!system.includes('b2 ('));
       return {b1:[fixture(1,7)]};
     }
-    const groups = payload.scope === 'set' ? Array.from({length:9},(_,i)=>i) : [Math.floor(payload.slot / 6)];
+    const groups = payload.scope === 'set' ? (system.includes('b0 (') ? [0,1,2,3] : [4,5,6,7,8]) : [Math.floor(payload.slot / 6)];
     for (const b of groups) assert.ok(system.includes('b' + b + ' ('));
     return Object.fromEntries(groups.map(b => ['b'+b, Array.from({length:repair && b===1?5:b===8?2:8},(_,i)=>fixture(b,i))]));
   });
@@ -108,7 +108,7 @@ for (const lesson of lessons) {
   assert.equal(whole.tasks.filter(Boolean).length,49);
   assert.equal(whole.entries[48].text,'');
   assert.ok(whole.tasks.every(t=>!item.tasks.some(old=>old?.scene===t?.scene)));
-  assert.equal(calls,before+11);
+  assert.equal(calls,before+12);
   const targets=units[lesson].targets;
   const answer='I play tennis. She swims here. We walk home. I like sports.';
   const marked={onTopic:true,feedback:'Проверьте текст.',other:'',evidence:[]};
@@ -128,7 +128,7 @@ repair=true;
 const initialCalls = calls;
 const repaired = await regenerate(readSession(lessons[0]), lessons[0], all, signal);
 assert.equal(repaired.next.tasks.filter(Boolean).length,49);
-assert.equal(calls,initialCalls+2);
+assert.equal(calls,initialCalls+3);
 repair=false;
 duplicate=true;
 await assert.rejects(regenerate(readSession(lessons[0]),lessons[0],all,signal));

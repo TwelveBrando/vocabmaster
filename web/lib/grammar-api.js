@@ -348,8 +348,25 @@ export function grammarRoute(provider = anywai) {
         : writingPrompt + ' If errors are present, never claim all forms are correct. Give one short specific Russian tip.';
       const data = generate ? { scope, recent } : { ...meta, task, answer, categories };
       const signal = AbortSignal.timeout(generate && scope === 'set' ? 100000 : timeoutMs);
-      const response = await provider(system, data, signal);
-      const result = provider === anywai ? response.result : response;
+      const stats = [];
+      const ask = async (prompt, input) => {
+        const response = await provider(prompt, input, signal);
+        if (provider !== anywai) return response;
+        stats.push(response.stats);
+        return response.result;
+      };
+      // Split large course requests by format. Both halves share the same deadline.
+      let result;
+      if (generate && unit && scope === 'set') {
+        const halves = [[0,1,2,3],[4,5,6,7,8]];
+        const parts = await Promise.all(halves.map(async (ids, index) => {
+          const prompt = courseInstruction(unit, slot, scope, undefined, ids);
+          const context = index ? 'Use varied scenes out in town or on trips.' : 'Use varied scenes at home, school or work.';
+          const part = await ask(prompt + '\n' + context, data);
+          return Object.fromEntries(ids.map(b => ['b'+b, part?.['b'+b]]));
+        }));
+        result = Object.assign({}, ...parts);
+      } else result = await ask(system, data);
       let checked;
       if (!generate) checked = verifyReview(lesson, slot, answer, result);
       else if (!unit) checked = batch(i, slot, scope, result);
@@ -360,21 +377,15 @@ export function grammarRoute(provider = anywai) {
           // One bounded repair for a nearly complete set, under the original deadline.
           if (scope !== 'set' || !error.missing || Object.values(error.missing).reduce((a,b) => a+b, 0) > 12) throw error;
           const prompt = courseInstruction(unit, slot, scope, error.missing);
-          const repair = await provider(prompt, {scope:'block', recent:[...recent, ...error.used].slice(-120)}, signal);
-          checked = courseBatch(lesson, unit, slot, scope, result, recent, provider === anywai ? repair.result : repair);
-          if (provider === anywai) {
-            for (const field of ['tokens','input','output']) {
-              const a = response.stats[field], b = repair.stats[field];
-              response.stats[field] = a === null || b === null ? null : a + b;
-            }
-            response.stats.confirmed &&= repair.stats.confirmed;
-            response.stats.requests = 2;
-          }
+          const repair = await ask(prompt, {scope:'block', recent:[...recent, ...error.used].slice(-120)});
+          checked = courseBatch(lesson, unit, slot, scope, result, recent, repair);
         }
       }
       if (provider === anywai) {
         res.set('X-Grammar-Model', model);
-        checked.api = { model, ...response.stats, ms: Date.now() - now };
+        const sum = field => stats.some(s => s[field] === null) ? null : stats.reduce((total,s) => total + s[field],0);
+        checked.api = { model, tokens:sum('tokens'), input:sum('input'), output:sum('output'),
+          confirmed:stats.every(s => s.confirmed), requests:stats.length, ms:Date.now() - now };
       }
       return res.json(checked);
     } catch (e) {
