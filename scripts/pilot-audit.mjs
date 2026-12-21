@@ -97,7 +97,7 @@ function different(tasks, what, block = false) {
   return { stories, duplicates };
 }
 async function sessionAudit() {
-  const { readSession, replace, persist, resetEntries, overview, refill } = await load(
+  const { readSession, replace, persist, resetEntries, overview, refill, request } = await load(
     'src/services/pilotPractice.ts',
   );
   const { candidates } = await import(pathToFileURL(path.join(project, 'web/lib/grammar-api.js')));
@@ -168,6 +168,18 @@ async function sessionAudit() {
       assert.equal(next.entries.filter((e) => e.text).length, 0);
       active = next;
     }
+  }
+  const signal = new AbortController().signal;
+  const checkReviewRequest = () => request({ action: 'review' }, signal);
+  try {
+    globalThis.fetch = async () => Response.json({ error: 'quota', retryAfter: 13 }, { status: 429 });
+    await assert.rejects(checkReviewRequest, /Groq.*13 сек/);
+    globalThis.fetch = async () => Response.json({ error: 'busy' }, { status: 503 });
+    await assert.rejects(checkReviewRequest, /Сервер занят/);
+    globalThis.fetch = async () => Response.json({ correct: true });
+    assert.deepEqual(await checkReviewRequest(), { correct: true });
+  } finally {
+    globalThis.fetch = noNetwork;
   }
 }
 async function reviewAudit() {
@@ -287,8 +299,8 @@ async function reviewAudit() {
   assert.deepEqual(recovered.body.missing, ['are']);
   assert.equal(attempts, 2);
   assert.equal((await request(recover, missing)).code, 200);
-  assert.equal((await request(recover, missing)).code, 429);
-  assert.equal(attempts, 3);
+  assert.equal((await request(recover, missing)).code, 200);
+  assert.equal(attempts, 4);
   for (const [reason, count] of [['upstream', 2], ['rejected', 1], ['quota', 1], ['schema', 2]]) {
     let calls = 0;
     await simulate(async () => { calls++; throw Error(reason); }, reason === 'quota' ? 429 : 503);
@@ -305,7 +317,21 @@ async function reviewAudit() {
   ]) {
     assert.equal((await request(route, { ...payload, ...key })).code, 400);
   }
-  for (const status of [200, 200, 200, 429]) assert.equal((await request(route, payload)).code, status);
+  for (let i = 0; i < 80; i++) assert.equal((await request(route, payload)).code, 200);
+  const limited = grammarRoute(async () => { throw Object.assign(Error('quota'), { retryAfter: 13 }); });
+  assert.deepEqual((await request(limited, payload)).body, { error: 'quota', retryAfter: 13 });
+  const generation = { lesson: lessons[0], slot: 0, action: 'generate' };
+  const mixed = grammarRoute(async (_, data) => data.recent
+    ? { rows: [['in the kitchen', 'на кухне']] }
+    : reply(...ok, sample(good, 'are')));
+  const pending = request(mixed, generation);
+  const firstReview = request(mixed, payload);
+  const secondReview = request(mixed, payload);
+  assert.equal((await request(mixed, payload)).body.error, 'busy');
+  for (const result of await Promise.all([pending, firstReview, secondReview])) assert.equal(result.code, 200);
+  for (let i = 1; i < 20; i++) assert.equal((await request(mixed, generation)).code, 200);
+  assert.equal((await request(mixed, generation)).body.error, 'generation_quota');
+  assert.equal((await request(mixed, payload)).code, 200);
 }
 async function pilot() {
   const { makeTask, matchAnswer } = await import(pathToFileURL(path.join(project, 'web/lib/pilot.js')));

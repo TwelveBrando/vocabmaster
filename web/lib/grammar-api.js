@@ -42,7 +42,12 @@ export async function groq(system, data, schema, signal = AbortSignal.timeout(18
     }),
   });
   if (!response.ok) {
-    if (response.status === 429) throw Error('quota');
+    if (response.status === 429) {
+      const error = Error('quota');
+      const seconds = Number(response.headers.get('retry-after'));
+      if (Number.isFinite(seconds) && seconds > 0) error.retryAfter = Math.ceil(seconds);
+      throw error;
+    }
     if (response.status >= 500) throw Error('upstream');
     throw Error('rejected');
   }
@@ -233,14 +238,11 @@ export function verifyReview(lesson, slot, answer, result) {
 }
 
 // No student text or API keys in logs, cache keys, model history or error responses.
-// Windows are per warm function. The provider's Free organization limits are the final global cap.
+// Only background generation has a local budget. Reviews share Groq's actual quota.
 export function grammarRoute(provider = groq) {
-  const clients = new Map();
-  let minute = 0,
-    used = 0,
-    active = 0,
+  let reviews = 0,
+    generating = false,
     day = 0,
-    daily = 0,
     generated = 0;
   return async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -264,23 +266,20 @@ export function grammarRoute(provider = groq) {
       return invalid();
     if (provider === groq && !process.env.GRAMMAR_GROQ_KEY)
       return res.status(503).json({ error: 'unconfigured' });
-    const now = Date.now(),
-      client = req.headers['x-real-ip'] || req.ip;
-    if (now - minute >= 60000) {
-      minute = now;
-      used = 0;
-      clients.clear();
+    const now = Date.now();
+    const generate = action === 'generate';
+    if (generate) {
+      if (Math.floor(now / 86400000) !== day) {
+        day = Math.floor(now / 86400000);
+        generated = 0;
+      }
+      if (generated >= 20) return res.status(429).json({ error: 'generation_quota' });
+      if (generating || reviews) return res.status(503).json({ error: 'busy' });
+      generating = true;
+    } else {
+      if (reviews >= 2) return res.status(503).json({ error: 'busy' });
+      reviews++;
     }
-    if (Math.floor(now / 86400000) !== day) {
-      day = Math.floor(now / 86400000);
-      daily = 0;
-      generated = 0;
-    }
-    const calls = clients.get(client) || 0;
-    if (action === 'generate' && generated >= 20) return res.status(429).json({ error: 'quota' });
-    if (active >= 2 || calls >= 3 || used >= 3 || daily >= 70)
-      return res.status(429).json({ error: 'quota' });
-    active++;
     try {
       const meta = {
         skill: skillFor(lesson, slot),
@@ -290,20 +289,16 @@ export function grammarRoute(provider = groq) {
             ? requirements[i]
             : ['Утверждения с to be', 'Вопросы и отрицания с to be', 'Указательные местоимения'][i],
       };
-      const generate = action === 'generate';
       const categories = slot === 48 ? targets[i] : ['answer'];
       let system = generate ? instruction(i, slot) : slot === 48 ? writingPrompt : reviewPrompt;
       if (!generate && slot === 48 && i === 0)
         system += ' For each valid occurrence quote the WHOLE original sentence, including the subject and words after the verb. Never quote a verb by itself. Ignore greetings without a verb. Check that the quote contains the verb in its category. For contractions I’m means am, ’s means is, ’re means are.';
       const data = generate ? { ...meta, recent } : { ...meta, task, answer, categories };
       const schema = generate ? proposal : grade(categories);
-      // Share the original timeout and count every provider call, including a retry.
+      // Share the original timeout across both attempts.
       const signal = AbortSignal.timeout(18000);
       for (let attempt = 0; attempt < 2; attempt++) {
         if (generate) generated++;
-        daily++;
-        used++;
-        clients.set(client, (clients.get(client) || 0) + 1);
         try {
           const result = await provider(system, data, schema, signal);
           const checked = generate ? candidates(lesson, slot, result) : verifyReview(lesson, slot, answer, result);
@@ -316,14 +311,21 @@ export function grammarRoute(provider = groq) {
           // Only fixed codes. Provider messages may contain the student's answer.
           if (provider === groq) console.warn('grammar', action, known ? reason : signal.aborted ? 'timeout' : 'provider');
           if (attempt || !known || signal.aborted || Date.now() - now > 12000 ||
-              used >= 3 || daily >= 70 || (generate && generated >= 20)) throw error;
+              (generate && (generated >= 20 || reviews))) throw error;
         }
       }
     } catch (e) {
-      const quota = e?.message === 'quota';
-      return res.status(quota ? 429 : 503).json({ error: quota ? 'quota' : 'unavailable' });
+      if (e?.message === 'quota') {
+        if (Number.isSafeInteger(e.retryAfter) && e.retryAfter > 0) {
+          res.set('Retry-After', String(e.retryAfter));
+          return res.status(429).json({ error: 'quota', retryAfter: e.retryAfter });
+        }
+        return res.status(429).json({ error: 'quota' });
+      }
+      return res.status(503).json({ error: 'unavailable' });
     } finally {
-      active--;
+      if (generate) generating = false;
+      else reviews--;
     }
   };
 }

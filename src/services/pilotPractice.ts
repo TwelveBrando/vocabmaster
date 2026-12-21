@@ -150,9 +150,9 @@ export function resetEntries(s: Session, mistakes: boolean) {
   };
 }
 const endpoint = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '') + '/grammar';
-let waitUntil = 0;
+let refillAfter = 0;
 export async function request(body: Record<string, unknown>, signal: AbortSignal) {
-  const unavailable = 'Проверка сейчас недоступна. Ответ остался в поле ввода. Попробуйте позже.';
+  let message = 'Проверка сейчас недоступна. Ответ остался в поле ввода. Попробуйте позже.';
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -161,18 +161,22 @@ export async function request(body: Record<string, unknown>, signal: AbortSignal
       body: JSON.stringify(body),
       signal: AbortSignal.any([signal, AbortSignal.timeout(21000)]),
     });
-    if (res.status === 429) {
-      waitUntil = Date.now() + 60000;
-      throw Error('quota');
+    if (!res.ok) {
+      const details = await res.json().catch(() => null);
+      if (res.status === 429 && details?.error === 'quota') {
+        const seconds = details.retryAfter;
+        const delay = Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 0;
+        refillAfter = Date.now() + (delay || 90) * 1000;
+        const when = delay > 90 ? 'через ' + Math.ceil(delay / 60) + ' мин.' : delay ? 'через ' + delay + ' сек.' : 'позже.';
+        message = 'Groq временно ограничил запросы. Ответ остался в поле ввода. Попробуйте ' + when;
+      } else if (details?.error === 'busy') {
+        message = 'Сервер занят. Ответ остался в поле ввода. Попробуйте через несколько секунд.';
+      }
+      throw Error('unavailable');
     }
-    if (!res.ok) throw Error('offline');
     return await res.json();
-  } catch (e) {
-    throw Error(
-      e instanceof Error && e.message === 'quota'
-        ? 'Лимит проверок исчерпан. Попробуйте позже.'
-        : unavailable,
-    );
+  } catch {
+    throw Error(message);
   }
 }
 // Fetch only for the open slot. No student text or answers are included.
@@ -180,7 +184,7 @@ export async function refill(s: Session, lesson: string, signal: AbortSignal, fo
   const slot = s.index;
   if (
     !navigator.onLine ||
-    Date.now() < waitUntil ||
+    Date.now() < refillAfter ||
     spares(lesson).some((t) => t.slot === slot && fits(t, [...s.history, ...s.tasks]))
   )
     return;
@@ -214,6 +218,6 @@ export async function refill(s: Session, lesson: string, signal: AbortSignal, fo
     }
     put(lesson, [...spares(lesson), ...fresh]);
   } catch {
-    waitUntil = Date.now() + 90000;
+    refillAfter = Math.max(refillAfter, Date.now() + 90000);
   }
 }
