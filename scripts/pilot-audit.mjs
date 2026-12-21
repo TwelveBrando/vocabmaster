@@ -230,6 +230,8 @@ async function reviewAudit() {
     ],
   });
   assert.equal(generated.items.length, 1);
+  const writing = candidates(lessons[0], 48, { rows: [['Вы встречаете гостей на вокзале.']] });
+  assert.match(writing.items[0].question, /вокзале\. Расскажите/);
   const request = async (handler, payload) => {
     const response = {
       code: 200,
@@ -261,6 +263,32 @@ async function reviewAudit() {
   await simulate(async () => ({ broken: true }), 503);
   await simulate(async () => reply(sample('I am somebody else', 'am')), 503);
   await simulate(async () => reply(...ok, sample(good, 'are')), 200);
+  const missing = { ...payload, answer: [a, b, c, 'We study here.'].join(' ') };
+  let attempts = 0, deadline;
+  const recover = grammarRoute(async (prompt, data, schema, signal) => {
+    attempts++;
+    assert.deepEqual(schema.properties.evidence.items.properties.category.enum, ['am', 'is', 'are']);
+    if (attempts === 1) {
+      deadline = signal;
+      return reply(...ok, sample('We are ready', 'are'));
+    }
+    if (attempts === 2) assert.equal(signal, deadline);
+    return reply(...ok);
+  });
+  const recovered = await request(recover, missing);
+  assert.equal(recovered.code, 200);
+  assert.equal(recovered.body.correct, false);
+  assert.equal(recovered.body.found, 2);
+  assert.deepEqual(recovered.body.missing, ['are']);
+  assert.equal(attempts, 2);
+  assert.equal((await request(recover, missing)).code, 200);
+  assert.equal((await request(recover, missing)).code, 429);
+  assert.equal(attempts, 3);
+  for (const [reason, count] of [['upstream', 2], ['rejected', 1], ['quota', 1], ['schema', 2]]) {
+    let calls = 0;
+    await simulate(async () => { calls++; throw Error(reason); }, reason === 'quota' ? 429 : 503);
+    assert.equal(calls, count);
+  }
   const route = grammarRoute(async () => reply(...ok, sample(good, 'are')));
   for (const key of [
     { action: 'invalid' },
