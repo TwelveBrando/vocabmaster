@@ -93,11 +93,15 @@ function replace(s: Session, lesson: string, slots: number[], batch: Batch): Ses
     positions = s.positions.slice();
 
   const chosen: Seen[] = [];
-  for (const slot of slots) {
+  // Reserve bilingual rows for the translation block before allocating other slots.
+  const translation = (n: number) => n >= 30 && n < 36;
+  const order = slots.slice().sort((a,b) => Number(translation(b)) - Number(translation(a)));
+  for (const slot of order) {
     let next: Task | null = null;
     {
       const pool = slot === 48 ? batch.topics : batch.rows;
       for (let k = 0; k < pool.length; k++) {
+        if (translation(slot) && !pool[k][1]) continue;
         const task = renderTask(lesson, slot, pool[k]);
         task.fingerprint = fingerprint(task);
         if ((slot !== 48 && !task.words.length) || (slot !== 48 && !task.answer) || !fits(task, avoid)) continue;

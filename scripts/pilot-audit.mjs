@@ -388,6 +388,13 @@ async function reviewAudit() {
   const mixed = grammarRoute(async (_, data) => data.recent
     ? { rows: [['in the kitchen', 'на кухне']] }
     : reply(...ok, sample(good, 'are')));
+  const compact = grammarRoute(async () => ({
+    rows: Array.from({length: 12}, () => ['in the park', 'в парке']),
+    extra: Array.from({length: 55}, () => 'at the zoo'), topics: ['Вы встречаете гостей в музее']
+  }));
+  const compactReply = await request(compact, {...generation, scope:'set'});
+  assert.equal(compactReply.body.rows.length, 67);
+  assert.equal(compactReply.body.topics.length, 1);
   const pending = request(mixed, generation);
   const firstReview = request(mixed, payload);
   const secondReview = request(mixed, payload);
