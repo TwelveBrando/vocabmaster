@@ -1,5 +1,3 @@
-import { places, objects } from './scenes.js';
-
 export const lessons = ['lecture_a1_1_1', 'lecture_a1_1_2', 'lecture_a1_1_3'];
 export const blocks = [
   'Выбор ответа',
@@ -103,50 +101,6 @@ const shuffle = (xs, r) => {
   }
   return items;
 };
-const topics = [
-  'Вы знакомитесь с участниками языкового клуба',
-  'Вы встречаете гостей на вокзале',
-  'Вы на первой тренировке команды',
-  'Вы ищете свободное место в кафе',
-  'Вы готовитесь к школьному концерту',
-  'Вы в походе у озера',
-  'Вы обсуждаете семейное фото',
-  'Вы выбираете подарок другу',
-  'Вы на экскурсии в зоопарке',
-  'Вы заблудились в новом городе',
-  'Вы собираете группу на пляже',
-  'Вы встречаете соседей в новом доме',
-  'Вы на уроке рисования',
-  'Вы готовитесь к полёту',
-  'Вы в очереди за билетами',
-  'Вы в библиотеке перед экзаменом',
-  'Вы готовите ужин вместе',
-  'Вы ждёте начала фильма',
-  'Вы на ярмарке игрушек',
-  'Вы в парке после дождя',
-];
-const displays = [
-  'в комнате|книга и карандаши|стул и коробки',
-  'в кафе|чашка и ложки|торт и яблоки',
-  'на улице|велосипед и машины|дом и деревья',
-  'в классе|стол и тетради|доска и карты',
-  'на пляже|мяч и полотенца|лодка и птицы',
-  'на ферме|кошка и утки|лошадь и собаки',
-  'на рынке|груша и бананы|арбуз и лимоны',
-  'в прихожей|сумка и ключи|шляпа и куртки',
-  'в магазине|телефон и часы (несколько)|ноутбук и камеры',
-  'в музее|картина и монеты|ваза и статуи',
-  'на кухне|кастрюля и тарелки|холодильник и бутылки',
-  'в зале|гитара и барабаны|пианино и флейты',
-  'в саду|скамейка и цветы|фонтан и кусты',
-  'в аэропорту|чемодан и билеты|самолёт и автобусы',
-  'на празднике|подарок и свечи|открытка и воздушные шары',
-  'в лесу|палатка и рюкзаки|река и камни',
-  'на стадионе|флаг и мячи|игрок и болельщики',
-  'в зоопарке|панда и зебры|слон и обезьяны',
-  'на почте|конверт и марки|посылка и письма',
-  'в мастерской|молоток и гвозди|лестница и инструменты',
-];
 function writing(i, topic) {
   const [place, near, far] = topic.split('|');
   return i === 2
@@ -159,51 +113,6 @@ function writing(i, topic) {
 const demonstratives = ['This', 'That', 'These', 'Those'];
 const forms = ['am', 'is', 'are'];
 const short = { am: "'m", is: "'s", are: "'re" };
-// Identified situations, rather than a second draw of a personal name.
-const singularScenes = [
-  ['The next bus', 'here', 'Следующий автобус уже здесь'],
-  ['It', 'six o’clock', 'Сейчас шесть часов'],
-  ['The sky', 'clear today', 'Сегодня ясное небо'],
-  ['The tea', 'too hot', 'Чай слишком горячий'],
-  ['The film', 'over', 'Фильм закончился'],
-  ['The lesson', 'at noon', 'Урок в полдень'],
-  ['My watch', 'slow', 'Мои часы отстают'],
-  ['The shop', 'closed', 'Магазин закрыт'],
-  ['The music', 'too loud', 'Музыка слишком громкая'],
-  ['My suitcase', 'heavy', 'Мой чемодан тяжёлый'],
-  ['The road', 'wet', 'Дорога мокрая'],
-  ['The museum', 'free today', 'Сегодня вход в музей бесплатный'],
-  ['My neighbour', 'a pilot', 'Мой сосед — пилот'],
-  ['The kitchen', 'clean', 'Кухня чистая'],
-  ['It', 'sunny outside', 'На улице солнечно'],
-  ['The bread', 'fresh', 'Хлеб свежий'],
-  ['The ticket', 'ten pounds', 'Билет стоит десять фунтов'],
-  ['The game', 'on Saturday', 'Игра в субботу'],
-  ['My little brother', 'five', 'Моему младшему брату пять лет'],
-  ['The book', 'about animals', 'Книга о животных'],
-];
-const pluralScenes = [
-  ['Our seats', 'near the exit'],
-  ['The kids', 'at school'],
-  ['My shoes', 'dirty'],
-  ['The lights', 'off'],
-  ['The shops', 'open'],
-  ['The trains', 'late'],
-  ['Your glasses', 'on the shelf'],
-  ['The streets', 'quiet'],
-  ['Our neighbours', 'friendly'],
-  ['The apples', 'sweet'],
-  ['My parents', 'on holiday'],
-  ['The flowers', 'for Mum'],
-  ['The twins', 'ten today'],
-  ['The tickets', 'cheap'],
-  ['Both teams', 'ready'],
-  ['My hands', 'cold'],
-  ['The bags', 'empty'],
-  ['The dogs', 'outside'],
-  ['The mountains', 'beautiful'],
-  ['The sandwiches', 'for lunch'],
-];
 const pronouns = { am: ['I'], is: ['He', 'She'], are: ['We', 'They', 'You'] };
 const ru = { I: 'Я', He: 'Он', She: 'Она', We: 'Мы', They: 'Они', You: 'Вы' };
 const pick = (xs, r) => xs[Math.floor(r() * xs.length)];
@@ -461,56 +370,4 @@ export function fingerprint(t) {
   return norm(t.question.replace('___', t.answer) || t.answer)
     .replace(/\b(red|blue|green|one|two|three|\d+)\b/g, '')
     .trim();
-}
-export function makeTask(lesson, slot, history = [], random = Math.random) {
-  const i = lessons.indexOf(lesson);
-  const rule = skillFor(lesson, slot);
-  const pool = rule.endsWith('is') ? singularScenes : pluralScenes;
-  if (
-    ['is', 'are', 'question-is', 'question-are'].includes(rule) &&
-    [0, 1, 2, 3, 7].includes(Math.floor(slot / 6)) &&
-    (random() < 0.67 || history.some((h) => h.slot === slot && /^(at|in|on|by|near) /.test(h.scene)))
-  ) {
-    for (const [sub, pred, ru] of shuffle(pool, random)) {
-      const t = renderTask(lesson, slot, [pred, ru, '', '', sub], random);
-      t.fingerprint = fingerprint(t);
-      if (fits(t, history)) return t;
-    }
-  }
-  const rows = slot === 48 ? (i === 2 ? displays : topics).map((x) => [x]) : i === 2 ? objects : places;
-  const seen = new Set(history.map((h) => h.scene));
-  const shuffled = shuffle(rows, random);
-  // Alternate purposes, origins, contents and locations when a learner repeats a slot.
-  if (i === 2 && slot !== 48) {
-    const previous = history.filter((h) => h.slot === slot).slice(-3);
-    const group = (s) =>
-      /\bfor\b/.test(s)
-        ? 'purpose'
-        : /\b(from|to)\b/.test(s)
-          ? 'route'
-          : /\b(of|with|about)\b/.test(s)
-            ? 'detail'
-            : 'location';
-    const recent = previous.map((h) => group(h.fingerprint || ''));
-    const penalty = (row) => recent.filter((g) => g === group(row[3])).length;
-    shuffled.sort((a, b) => penalty(a) - penalty(b));
-  }
-  // Bring states, qualities and times into each set alongside places.
-  if (i < 2 && slot !== 48 && slot % 6 === 1 && !(slot >= 30 && slot < 36))
-    shuffled.sort((a, b) => b.length - a.length);
-  for (const row of shuffled) {
-    if (seen.has(row[0])) continue;
-    if (i < 2 && slot !== 48 && (!keywords(row[0]).length || !row[1])) continue;
-    if (
-      i < 2 &&
-      slot >= 30 &&
-      slot < 36 &&
-      (row.length > 2 || /in a hurry|on time|back from Spain|warm in/.test(row[0]))
-    )
-      continue;
-    const task = renderTask(lesson, slot, row, random);
-    task.fingerprint = fingerprint(task);
-    if (fits(task, history)) return task;
-  }
-  return null;
 }

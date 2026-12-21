@@ -96,6 +96,22 @@ function different(tasks, what, block = false) {
   observe(!filled.length, what, 'Совпала фраза после подстановки', shortList(filled));
   return { stories, duplicates };
 }
+// Unique synthetic provider inputs. Never part of the application bundle.
+let serial = 0;
+function fixture(lesson, slot) {
+  let n = ++serial;
+  let id = '';
+  for (let i = 0; i < 5; i++) {
+    id += String.fromCharCode(97 + (n % 26));
+    n = Math.floor(n / 26);
+  }
+  if (slot === 48) {
+    const location = Array.from(id, ch => String.fromCharCode(ch.charCodeAt(0) + 975)).join('');
+    return [lesson === lessons[2] ? 'в ' + location + '|чашка и книги|ручка и столы' : 'Вы на встрече в ' + location];
+  }
+  return lesson === lessons[2] ? ['box' + id, 'коробка', 'коробки', 'on the ' + id + 'shelf', 'box' + id + 's', 'на полке ' + id]
+    : ['at the ' + id + 'park', 'в парке ' + id];
+}
 async function sessionAudit() {
   const { settingsService } = await load('src/services/settingsService.ts');
   storage.set('vocabmaster_ai_settings', JSON.stringify({
@@ -108,16 +124,38 @@ async function sessionAudit() {
   assert.equal(migrated.apiKeys.openrouter, 'keep-this');
   assert.ok(!JSON.stringify(migrated).includes('gsk_test_only'));
   storage.delete('vocabmaster_ai_settings');
-  const { readSession, replace, persist, resetEntries, overview, refill, request } = await load(
+  const { readSession, regenerate, persist, resetEntries, overview, request } = await load(
     'src/services/pilotPractice.ts',
   );
-  const { candidates } = await import(pathToFileURL(path.join(project, 'web/lib/grammar-api.js')));
+
   const all = Array.from({ length: 49 }, (_, i) => i);
   const block = all.slice(6, 12);
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true } });
   const noNetwork = globalThis.fetch;
   for (const id of lessons) {
-    const start = readSession(id);
+    const initial = readSession(id);
+    assert.deepEqual(initial.tasks, []);
+    const calls = [];
+    async function replace(s, lesson, slots) {
+      globalThis.fetch = async (_, options) => {
+        const payload = JSON.parse(options.body);
+        assert.equal(options.credentials, 'omit');
+        assert.equal(payload.action, 'generate');
+        assert.equal(payload.scope, slots.length === 1 ? 'item' : slots.length === 6 ? 'block' : 'set');
+        assert.equal(payload.slot, slots[0]);
+        assert.ok(!options.body.includes('Учебная фраза'));
+        calls.push(payload);
+        const rows = slots.filter(n => n !== 48).map(() => fixture(lesson, 0));
+        return Response.json({rows, topics:[fixture(lesson, 48)], api:{model:'mock', tokens:17, ms:10}});
+      };
+      const before = calls.length;
+      const {next, api} = await regenerate(s, lesson, slots, new AbortController().signal);
+      globalThis.fetch = noNetwork;
+      assert.equal(calls.length, before + 1);
+      assert.equal(api.tokens, 17);
+      return next;
+    }
+    const start = await replace(initial, id, all);
     const draft = 'Учебная фраза 001. I like tea.';
     start.entries[48] = { text: draft };
     start.entries[6] = { text: 'correct', correct: true };
@@ -134,26 +172,15 @@ async function sessionAudit() {
     assert.deepEqual(repeat.tasks, start.tasks);
     assert.equal(repeat.entries.filter((e) => e.text).length, 0);
     let active = start;
-    const first = id === lessons[0];
-    if (first) {
-      let payload;
-      const { items } = candidates(id, 0, { rows: [['at the observatory', 'в обсерватории']] });
-      globalThis.fetch = async (url, opt) => {
-        assert.equal(opt.credentials, 'omit');
-        payload = JSON.parse(opt.body);
-        return { ok: true, json: async () => ({ items }) };
-      };
-      await refill(active, id, new AbortController().signal, true);
-      globalThis.fetch = noNetwork;
-      assert.equal(payload.slot, 0);
-      assert.equal(payload.action, 'generate');
-      assert.ok(!JSON.stringify(payload).includes(draft));
-      assert.ok(payload.recent.length <= 24);
-      active = replace(active, id, [0]);
-      assert.equal(active.tasks[0].scene, 'at the observatory');
-    }
+    const savedState = JSON.stringify(active);
+    globalThis.fetch = async () => Response.json({rows:[], topics:[], api:{model:'mock'}});
+    await assert.rejects(regenerate(active, id, [0], new AbortController().signal));
+    assert.equal(JSON.stringify(active), savedState);
+    const changed = await replace(active, id, [48]);
+    assert.notEqual(changed.tasks[48].scene, active.tasks[48].scene);
+    assert.equal(changed.entries[48].text, '');
     for (let i = 0; i < 10; i++) {
-      const next = replace(active, id, [6]);
+      const next = await replace(active, id, [6]);
       assert.notEqual(next.tasks[6].scene, active.tasks[6].scene);
       assert.deepEqual(next.entries[6], { text: '' });
       assert.equal(next.tasks[6].skill, start.tasks[6].skill);
@@ -166,12 +193,12 @@ async function sessionAudit() {
       assert.deepEqual(next, active);
     }
     assert.equal(overview(id).done, 1);
-    active = replace(active, id, block);
+    active = await replace(active, id, block);
     for (const slot of block) assert.ok(!active.entries[slot].text);
     assert.equal(active.entries[18].text, 'draft');
     assert.equal(active.entries[48].text, draft);
     for (let i = 0; i < 8; i++) {
-      const next = replace(active, id, all);
+      const next = await replace(active, id, all);
       assert.ok(next, id + ' комплект ' + i);
       for (const task of next.tasks) assert.ok(!active.history.some((h) => h.scene === task.scene));
       assert.equal(next.history.length, 100);
@@ -194,7 +221,7 @@ async function sessionAudit() {
   }
 }
 async function reviewAudit() {
-  const { verifyReview, grammarRoute, candidates } = await import(
+  const { verifyReview, grammarRoute } = await import(
     pathToFileURL(path.join(project, 'web/lib/grammar-api.js'))
   );
   const sample = (quote, category, valid = true) => ({
@@ -250,16 +277,10 @@ async function reviewAudit() {
     true,
     2,
   );
-  const generated = candidates(lessons[0], 0, {
-    rows: [
-      ['in the kitchen', 'на кухне'],
-      ['in the kitchen', 'на кухне'],
-      ['is not', 'нет'],
-    ],
-  });
-  assert.equal(generated.items.length, 1);
-  const writing = candidates(lessons[0], 48, { rows: [['Вы встречаете гостей на вокзале.']] });
-  assert.match(writing.items[0].question, /вокзале\. Расскажите/);
+  const mixedSentence = 'This is my friend, and she are from Spain.';
+  const marked = checkReview([a, mixedSentence, good, c].join(' '),
+    reply(sample(a, 'am'), sample(mixedSentence, 'is'), sample(good, 'are')), 3, false);
+  assert.ok(marked.evidence.some(x => x.quote === 'she are' && x.correction === 'she is'));
   const request = async (handler, payload) => {
     const response = {
       code: 200,
@@ -290,11 +311,12 @@ async function reviewAudit() {
       const body = JSON.parse(opts.body);
       sent.push({ url, opts, body });
       const result = sent.length === 1 ? reply(...ok, sample(good, 'are')) : { rows: [['in the park', 'в парке']] };
-      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(result) } }] });
+      return Response.json({ usage: {total_tokens: 127}, choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(result) } }] });
     };
     const liveReview = await request(handler, { ...disclosed, model: 'other', user: 'private-id' });
     assert.equal(liveReview.body.correct, true);
-    assert.equal((await request(handler, { lesson: lessons[0], slot: 0, action: 'generate' })).code, 200);
+    assert.equal(liveReview.body.api.tokens, 127);
+    assert.equal((await request(handler, { lesson: lessons[0], slot: 0, action: 'generate', scope:'item' })).code, 200);
     assert.equal(sent.length, 2);
     for (const { url, opts, body } of sent) {
       assert.equal(url, 'https://api.anywai.ru/v1/chat/completions');
@@ -336,27 +358,14 @@ async function reviewAudit() {
   await simulate(async () => reply(sample('I am somebody else', 'am')), 503);
   await simulate(async () => reply(...ok, sample(good, 'are')), 200);
   const missing = { ...payload, answer: [a, b, c, 'We study here.'].join(' ') };
-  let attempts = 0, deadline;
-  const recover = grammarRoute(async (prompt, data, schema, signal) => {
+  let attempts = 0;
+  const recover = grammarRoute(async () => {
     attempts++;
-    assert.deepEqual(schema.properties.evidence.items.properties.category.enum, ['am', 'is', 'are']);
-    if (attempts === 1) {
-      deadline = signal;
-      return reply(...ok, sample('We are ready', 'are'));
-    }
-    if (attempts === 2) assert.equal(signal, deadline);
-    return reply(...ok);
+    return reply(...ok, sample('We are ready', 'are'));
   });
-  const recovered = await request(recover, missing);
-  assert.equal(recovered.code, 200);
-  assert.equal(recovered.body.correct, false);
-  assert.equal(recovered.body.found, 2);
-  assert.deepEqual(recovered.body.missing, ['are']);
-  assert.equal(attempts, 2);
-  assert.equal((await request(recover, missing)).code, 200);
-  assert.equal((await request(recover, missing)).code, 200);
-  assert.equal(attempts, 4);
-  for (const [reason, count] of [['upstream', 2], ['rejected', 1], ['quota', 1], ['schema', 2]]) {
+  assert.equal((await request(recover, missing)).code, 503);
+  assert.equal(attempts, 1);
+  for (const [reason, count] of [['upstream', 1], ['rejected', 1], ['quota', 1], ['schema', 1]]) {
     let calls = 0;
     await simulate(async () => { calls++; throw Error(reason); }, reason === 'quota' ? 429 : 503);
     assert.equal(calls, count);
@@ -375,7 +384,7 @@ async function reviewAudit() {
   for (let i = 0; i < 80; i++) assert.equal((await request(route, payload)).code, 200);
   const limited = grammarRoute(async () => { throw Object.assign(Error('quota'), { retryAfter: 13 }); });
   assert.deepEqual((await request(limited, payload)).body, { error: 'quota', retryAfter: 13 });
-  const generation = { lesson: lessons[0], slot: 0, action: 'generate' };
+  const generation = { lesson: lessons[0], slot: 0, action: 'generate', scope:'item' };
   const mixed = grammarRoute(async (_, data) => data.recent
     ? { rows: [['in the kitchen', 'на кухне']] }
     : reply(...ok, sample(good, 'are')));
@@ -385,16 +394,22 @@ async function reviewAudit() {
   assert.equal((await request(mixed, payload)).body.error, 'busy');
   for (const result of await Promise.all([pending, firstReview, secondReview])) assert.equal(result.code, 200);
   for (let i = 1; i < 20; i++) assert.equal((await request(mixed, generation)).code, 200);
-  assert.equal((await request(mixed, generation)).body.error, 'generation_quota');
+  assert.equal((await request(mixed, generation)).code, 200);
+  assert.equal((await request(mixed, {...generation, scope:'block', slot:1})).code, 400);
   assert.equal((await request(mixed, payload)).code, 200);
 }
 async function pilot() {
-  const { makeTask, matchAnswer } = await import(pathToFileURL(path.join(project, 'web/lib/pilot.js')));
+  const { renderTask, fingerprint, matchAnswer } = await import(pathToFileURL(path.join(project, 'web/lib/pilot.js')));
+  const makeTask = (lesson, slot) => {
+    const t = renderTask(lesson, slot, fixture(lesson, slot));
+    t.fingerprint = fingerprint(t);
+    return t;
+  };
   seed = 20261221;
   const md = [
     '# Проверка практики для трёх лекций A1',
     '',
-    'Локальный стартовый банк. Внешняя модель не вызывалась. Генератор случайных чисел инициализирован числом 20261221. Перед десятью заменами подготовлен весь комплект, в историю также включены заменённые варианты.',
+    'Синтетические ответы провайдера. Внешняя модель не вызывалась. Генератор случайных чисел инициализирован числом 20261221. Перед десятью заменами подготовлен весь комплект, в историю также включены заменённые варианты.',
     '',
   ];
   const inspect = (task, prefix) => {
@@ -639,7 +654,7 @@ async function pilot() {
   md.push(
     '### Сохранение на устройстве',
     '',
-    'Для каждой лекции на уровне сервиса проверены восстановление из тестового хранилища после каждой из десяти замен, сохранность соседних ответов и черновика письма, повтор ошибок и повтор того же комплекта. После смены одного блока выполнено восемь замен всего занятия. История сохранила максимум 100 записей. Сымитирована загрузка нового вопроса в резерв без передачи черновика.',
+    'Для каждой лекции на уровне сервиса проверены восстановление из тестового хранилища после каждой из десяти замен, сохранность соседних ответов и черновика письма, повтор ошибок и повтор того же комплекта. После смены одного блока выполнено восемь замен всего занятия. История сохранила максимум 100 записей. Проверен один запрос на замену без передачи черновика.',
     '',
   );
   md.push(

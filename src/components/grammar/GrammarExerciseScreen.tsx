@@ -17,7 +17,7 @@ import {
 import type { UITheme } from '../../types';
 import type { GrammarLecture, GrammarExercise, GrammarExerciseType } from '../../types/grammar';
 import { grammarAnswersMatch, grammarService } from '../../services/grammarService';
-import { generateLocalGrammarExercises } from '../../services/localGrammarGenerator';
+import { generateBatch, type Scope } from '../../services/grammarBatch';
 import { THEMES } from '../../styles/themes';
 
 interface GrammarExerciseScreenProps {
@@ -98,48 +98,48 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
     setActiveTab('multiple_choice');
   }, []);
 
-  const runGeneration = useCallback(async (automatic: boolean) => {
-    generationControllerRef.current?.abort();
+  const runGeneration = useCallback(async (scope: Scope, type: GrammarExerciseType = 'multiple_choice',
+    position = 0, current: string[] = []) => {
+    if (generationControllerRef.current && !generationControllerRef.current.signal.aborted) return;
     const controller = new AbortController();
     generationControllerRef.current = controller;
     const runId = ++generationRunRef.current;
     if (successTimerRef.current !== null) window.clearTimeout(successTimerRef.current);
-
-    resetQuiz();
-    setExerciseSets({ multipleChoice: [], fillBlank: [], findMistake: [] });
-    setModelLabel(null);
     setGenerationError(null);
     setGenerationSuccess(null);
     setIsGenerating(true);
-
     try {
-      // Defer history mutation until the StrictMode setup/cleanup probe has finished.
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-      if (controller.signal.aborted) return;
-      const result = generateLocalGrammarExercises(lecture.id);
+      const {items, api} = await generateBatch(lecture.id, scope, type, controller.signal, current);
       if (generationRunRef.current !== runId || controller.signal.aborted) return;
-      setExerciseSets({ multipleChoice: result.multipleChoice, fillBlank: result.fillBlank, findMistake: result.findMistake });
-      setModelLabel('Практика');
-      setGenerationSuccess(
-        automatic
-          ? '21 задание готово'
-          : result.recycled ? 'Новый набор готов. Часть пройденного материала вернулась для повторения.' : 'Новый набор из 21 задания готов',
-      );
-      successTimerRef.current = window.setTimeout(() => setGenerationSuccess(null), 4_000);
+      if (scope === 'set') {
+        resetQuiz();
+        setExerciseSets({ multipleChoice: items.slice(0,7), fillBlank: items.slice(7,14), findMistake: items.slice(14) });
+      } else {
+        const key = exerciseKeys[type];
+        setExerciseSets(previous => ({ ...previous, [key]: scope === 'block' ? items :
+          previous[key].map((item, index) => index === position ? items[0] : item) }));
+        setLogs(previous => ({ ...previous, [key]: scope === 'block' ? [] : previous[key].slice(0, position) }));
+        setTabStates(previous => ({ ...previous, [type]: { ...emptyTabState(), currentIndex: scope === 'item' ? position : 0 } }));
+      }
+      setModelLabel('DeepSeek · ' + (api.ms / 1000).toFixed(1) + ' с' + (api.tokens ? ' · ' + api.tokens + ' токенов API' : ''));
+      setGenerationSuccess('Готово · ' + items.length + ' из ' + items.length);
+      successTimerRef.current = window.setTimeout(() => setGenerationSuccess(null), 4000);
     } catch (error) {
-      if (controller.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) return;
-      if (generationRunRef.current === runId) {
-        setGenerationError(error instanceof Error ? error.message : String(error));
+      if (!controller.signal.aborted && generationRunRef.current === runId) {
+        setGenerationError(error instanceof Error ? error.message : 'Ошибка генерации.');
       }
     } finally {
-      if (generationRunRef.current === runId) setIsGenerating(false);
+      if (generationRunRef.current === runId) {
+        generationControllerRef.current = null;
+        setIsGenerating(false);
+      }
     }
-  }, [lecture, resetQuiz]);
+  }, [lecture.id, resetQuiz]);
 
-  // Generate once on entry; cancelled mounts must not consume history.
   useEffect(() => {
-    void runGeneration(true);
+    const timer = window.setTimeout(() => void runGeneration('set'), 0);
     return () => {
+      window.clearTimeout(timer);
       generationControllerRef.current?.abort();
       if (successTimerRef.current !== null) window.clearTimeout(successTimerRef.current);
     };
@@ -217,24 +217,16 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
 
   const handleRestart = resetQuiz;
 
-  const handleGenerateFresh = () => {
-    void runGeneration(false);
+  const refresh = (scope: Scope) => {
+    if (isGenerating) return;
+    const affected = scope === 'set' ? tabOrder : [activeTab];
+    if (affected.some(type => tabStates[type].textInput || tabStates[type].selectedOption ||
+        (scope !== 'item' && logs[exerciseKeys[type]].length)) && !window.confirm(
+          scope === 'set' ? 'Заменить весь комплект и очистить ответы?' : scope === 'block' ?
+            'Заменить блок и очистить его ответы?' : 'Заменить задание и очистить ответ?')) return;
+    void runGeneration(scope, activeTab, currentIndex, Object.values(exerciseSets).flat().map(x => x.id));
   };
-
-  const handleMoreOfThisType = () => {
-    const key = activeTab === 'multiple_choice' ? 'multipleChoice' : activeTab === 'fill_blank' ? 'fillBlank' : 'findMistake';
-    try {
-      const otherIds = Object.entries(exerciseSets).filter(([name]) => name !== key).flatMap(([, list]) => list.map(exercise => exercise.id));
-      const next = generateLocalGrammarExercises(lecture.id, Math.random, { onlyType: activeTab, excludeIds: otherIds });
-      setExerciseSets(previous => ({ ...previous, [key]: next[key] }));
-      setLogs(previous => ({ ...previous, [key]: [] }));
-      setTabStates(previous => ({ ...previous, [activeTab]: emptyTabState() }));
-      setGenerationError(null);
-      setGenerationSuccess('Новое упражнение готово. Счёт этого вида начинается заново.');
-    } catch (error) {
-      setGenerationError(error instanceof Error ? error.message : String(error));
-    }
-  };
+  const handleGenerateFresh = () => refresh('set');
 
   // Score statistics
   const mcCorrect = logs.multipleChoice.filter(l => l.isCorrect).length;
@@ -307,10 +299,11 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
               className={`px-5 py-3 rounded-2xl text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md active:scale-98 ${theme.primaryButton}`}
             >
               <Sparkles className="w-4 h-4 animate-pulse" />
-              <span>{isGenerating ? 'Подготовка заданий...' : 'Сгенерировать новые (21 шт)'}</span>
+              <span>{isGenerating ? 'Подготовка заданий...' : 'Обновить комплект · 21'}</span>
             </button>
           </div>
 
+          {generationError && <p role="alert">{generationError}</p>}
           <div className="flex items-center gap-3 w-full pt-3 border-t border-slate-200/50 dark:border-white/10 justify-between">
             <button
               type="button"
@@ -361,33 +354,28 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
             <span>{modelLabel || (isGenerating ? 'Генерируем' : 'Новый набор')}</span>
           </div>
 
-          <button
-            type="button"
-            disabled={isGenerating}
-            onClick={handleGenerateFresh}
-            title="Подготовить новый набор из 21 задания по этой теме"
-            className="text-xs font-bold text-cyan-600 dark:text-cyan-400 hover:underline flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            <Sparkles className={`w-3.5 h-3.5 ${isGenerating ? 'animate-spin' : ''}`} />
-            <span>{isGenerating ? 'Генерация...' : 'Новый набор · 21'}</span>
-          </button>
+          {currentExercise && (
+            <label className="relative text-sm font-medium inline-flex items-center gap-2 rounded-lg px-2 py-2 focus-within:ring-2">
+              <Sparkles size={14} /> {isGenerating ? 'Генерация…' : 'Обновить ▾'}
+              <select aria-label="Обновить через DeepSeek" value="" disabled={isGenerating}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                onChange={event => refresh(event.target.value as Scope)}>
+                <option value="" disabled>Сгенерировать через DeepSeek</option>
+                <option value="item">Это задание</option>
+                <option value="block">Блок · 7 заданий</option>
+                <option value="set">Весь комплект · 21 задание</option>
+              </select>
+            </label>
+          )}
         </div>
       </div>
 
       {/* Generation Status Banners */}
-      {generationError && (
+      {generationError && currentExercise && (
         <div className="p-4 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-xs font-bold text-rose-600 dark:text-rose-300 flex items-start gap-2.5 animate-fadeIn">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <div className="flex-1">
-            <div>Ошибка генерации: {generationError}</div>
-            <div className="font-normal opacity-85 mt-0.5">
-              Не удалось собрать набор. Попробуйте снова или вернитесь к лекции.
-            </div>
-            <div className="flex flex-wrap gap-3 mt-2">
-              <button type="button" onClick={handleGenerateFresh} className="underline font-black cursor-pointer">
-                Попробовать снова
-              </button>
-            </div>
+            <div role="alert">{generationError}</div>
           </div>
           <button
             type="button"
@@ -455,7 +443,7 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
       </div>
 
       {/* Active Question Card */}
-      {currentExercise ? (
+      {currentExercise && !isGenerating ? (
         <div className={`tw-reading ${theme.cardBg} ${theme.cardBorder} rounded-3xl p-6 sm:p-8 flex flex-col gap-5 shadow-lg transition-all border`}>
           {/* Card Meta & Hint */}
           <div className="flex items-center justify-between">
@@ -612,13 +600,6 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
             </div>
           )}
 
-          {isAnswerSubmitted && isLastInTab && (
-            <div className={`rounded-xl p-3 border ${theme.cardBorder} flex flex-col gap-2`}>
-              <p className={`text-sm ${theme.textSecondary}`}>Упражнение завершено. Можно продолжить или пройти ещё семь заданий этого вида с новым счётом.</p>
-              <button type="button" onClick={handleMoreOfThisType} className={`px-4 py-2 rounded-xl text-sm font-bold cursor-pointer ${theme.primaryButton}`}>Ещё 7 заданий этого вида</button>
-            </div>
-          )}
-
           {/* Action Button: Check / Next */}
           <div className="flex items-center justify-end gap-3 mt-2 pt-4 border-t border-slate-200/50 dark:border-white/10">
             {!isAnswerSubmitted ? (
@@ -659,9 +640,9 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
                 <Sparkles className="w-7 h-7 text-purple-400 animate-spin" />
               </div>
               <div>
-                <div className={`text-lg font-black ${theme.textPrimary}`}>Создаю 21 новое задание</div>
+                <div className={`text-lg font-black ${theme.textPrimary}`}>DeepSeek готовит задания</div>
                 <p className={`text-sm mt-1 ${theme.textSecondary}`}>
-                  Подбираем задания по теме лекции.
+                  Дождитесь ответа AnyWAI.
                 </p>
               </div>
             </>
@@ -669,12 +650,12 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
             <>
               <AlertCircle className="w-9 h-9 text-rose-400" />
               <div className={`text-sm font-bold ${theme.textSecondary}`}>
-                Не удалось подготовить задания. Попробуйте снова.
+                {generationError || 'Подготовка заданий…'}
               </div>
               <div className="flex flex-wrap justify-center gap-3">
-                <button type="button" onClick={handleGenerateFresh} className={`px-5 py-2.5 rounded-xl text-xs font-black ${theme.primaryButton}`}>
+                {generationError && <button type="button" onClick={handleGenerateFresh} className={`px-5 py-2.5 rounded-xl text-xs font-black ${theme.primaryButton}`}>
                   Повторить генерацию
-                </button>
+                </button>}
               </div>
             </>
           )}

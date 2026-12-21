@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, RefreshCw, ChevronRight, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Check, RefreshCw, ChevronRight, ChevronDown } from 'lucide-react';
 import type { UITheme } from '../../types';
 import type { GrammarLecture } from '../../types/grammar';
 import { THEMES } from '../../styles/themes';
@@ -8,13 +8,13 @@ import { blocks, matchAnswer } from '../../../web/lib/pilot.js';
 import {
   readSession,
   persist,
-  replace,
-  refill,
+  regenerate,
+  type ApiInfo,
+  type Session,
   request,
   resetEntries,
   type Entry,
   type Review,
-  type Session,
 } from '../../services/pilotPractice';
 import './pilot.css';
 
@@ -48,16 +48,68 @@ function Feedback({ review: r }: { review: Review }) {
     </div>
   );
 }
-export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackToHub }: Props) {
+export function PilotPractice(props: Props) {
+  return <LessonPractice key={props.lecture.id} {...props} />;
+}
+function LessonPractice(props: Props) {
+  const lesson = props.lecture.id;
+  const [start, ready] = useState(() => readSession(lesson));
+  const [attempt, retry] = useState(0);
+  const [error, warn] = useState('');
+  const [api, setApi] = useState<ApiInfo>();
+  const [seconds, tick] = useState(0);
+  const theme = THEMES[props.currentTheme] || THEMES.cyber_oasis;
+  useEffect(() => {
+    if (start.source === 'anywai') return;
+    const c = new AbortController();
+    const clock = setInterval(() => tick(n => n + 1), 1000);
+    // Defer the paid call until after React's StrictMode mount probe.
+    const timer = setTimeout(() => {
+      regenerate(start, lesson, range(0, 49), c.signal).then(result => {
+        if (c.signal.aborted) return;
+        setApi(result.api);
+        ready(result.next);
+      }).catch(err => {
+        clearInterval(clock);
+        if (!c.signal.aborted) warn(err.message);
+      });
+    }, 0);
+    return () => { clearTimeout(timer); clearInterval(clock); c.abort(); };
+  }, [start, lesson, attempt]);
+  if (start.source === 'anywai') return <Practice {...props} initial={start} api={api} />;
+  return (
+    <div className={'tw-practice px-4 ' + (theme.isLight ? 'tw-light' : '')}>
+      <section className={'tw-panel tw-reading ' + theme.cardBg + ' ' + theme.cardBorder + ' ' + theme.textPrimary}>
+        <h1 className="text-xl font-bold">{props.lecture.title}</h1>
+        {error ? <p role="alert">{error}</p> : (
+          <p role="status">DeepSeek готовит восемь блоков и мини-текст · {seconds} с</p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <button className="tw-button" onClick={props.onBackToLecture}><ArrowLeft size={15} /> К лекции</button>
+          {error && <button className="tw-button" onClick={() => { tick(0); warn(''); retry(n => n + 1); }}>Попробовать ещё раз</button>}
+        </div>
+      </section>
+    </div>
+  );
+}
+function receipt(action: string, api?: ApiInfo) {
+  return api ? action + ' · DeepSeek через AnyWAI · ' + (api.ms / 1000).toFixed(1) + ' с' +
+    (api.tokens ? ' · ' + api.tokens + ' токенов API' : '') : '';
+}
+function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial, api }: Props & { initial: Session; api?: ApiInfo }) {
   const lesson = lecture.id,
     theme = THEMES[currentTheme] || THEMES.cyber_oasis;
-  const [s, set] = useState(() => readSession(lesson));
+  const [s, set] = useState(initial);
   const [error, warn] = useState(''),
-    [busy, loading] = useState(false),
+    [pending, loading] = useState(''),
+    [notice, report] = useState(() => receipt('Комплект готов', api)),
+    [elapsed, tick] = useState(0),
     [storage, stored] = useState(true);
-  const active = useRef<AbortController | null>(null),
-    refillTask = useRef<Session['tasks'][number] | null>(null),
-    last = useRef(0);
+  const active = useRef<AbortController | null>(null);
+  const busy = !!pending;
+  function showResult(action: string, api?: ApiInfo) {
+    report(receipt(action, api));
+  }
   const index = s.index,
     b = Math.floor(index / 6),
     writing = index === 48,
@@ -80,18 +132,11 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
     stored(persist(lesson, s));
   }, [lesson, s]);
   useEffect(() => {
-    // Reserve paid background requests for learners actually replacing tasks.
-    if (refillTask.current !== t) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      refillTask.current = null;
-      void refill(s, lesson, controller.signal);
-    }, 1400);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [lesson, t]);
+    if (!pending) return;
+    const start = Date.now();
+    const timer = setInterval(() => tick(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [pending]);
   useEffect(
     () => () => {
       active.current?.abort();
@@ -101,7 +146,8 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
   function navigate(n: number) {
     active.current?.abort();
     active.current = null;
-    loading(false);
+    loading('');
+    report('');
     warn('');
     const positions = s.positions.slice();
     positions[Math.floor(n / 6)] = n % 6;
@@ -112,6 +158,7 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
   function edit(value: Entry) {
     const entries = s.entries.slice();
     entries[index] = value;
+    report('');
     warn('');
     set({ ...s, entries });
   }
@@ -129,11 +176,13 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
     }
     set(next);
   }
-  async function run(fn: (signal: AbortSignal) => Promise<void>) {
+  async function run(label: string, fn: (signal: AbortSignal) => Promise<void>) {
     if (active.current) return;
     const c = new AbortController();
     active.current = c;
-    loading(true);
+    tick(0);
+    loading(label);
+    report('');
     warn('');
     try {
       await fn(c.signal);
@@ -142,14 +191,14 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
     } finally {
       if (active.current === c) {
         active.current = null;
-        loading(false);
+        loading('');
       }
     }
   }
   function check() {
     if (!e.text.trim() || answered || busy) return;
     if (!needsReview) return save(matchAnswer(t, e.text));
-    void run(async (signal) => {
+    void run('Проверяем ответ', async (signal) => {
       const review = (await request(
         { action: 'review', lesson, slot: index, task: t.prompt + ' ' + t.question, answer: e.text, allowAnywai: true },
         signal,
@@ -163,33 +212,34 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
       )
         throw Error('Не удалось подтвердить разбор. Попробуйте позже.');
       save(review.correct, review);
+      showResult('Проверено', review.api);
     });
   }
   function renew(target: number[], same = false) {
-    if (busy || Date.now() - last.current < 450) return;
+    if (busy || active.current) return;
     if (
       target.some((i) => s.entries[i].text || s.entries[i].correct !== undefined) &&
-      (target.length > 1 || (writing && !answered)) &&
+      (target.length > 1 || !answered) &&
       !window.confirm(
         target.length === 49
           ? 'Сбросить ответы и черновики всего занятия? Завершённые результаты сохранятся.'
-          : writing
-            ? 'Заменить тему и удалить этот черновик?'
+          : target.length === 1
+            ? 'Заменить задание и удалить этот черновик?'
             : 'Заменить шесть заданий и сбросить их ответы?',
       )
     )
       return;
-    last.current = Date.now();
-    void run(async (signal) => {
-      let next: Session | null = same ? resetEntries(s, false) : replace(s, lesson, target);
-      if (!next && target.length === 1) {
-        await refill(s, lesson, signal, true);
-        if (!signal.aborted) next = replace(s, lesson, target);
-      }
+    if (same) {
+      report('');
+      warn('');
+      set(resetEntries(s, false));
+      return;
+    }
+    void run('Генерируем ' + (target.length === 1 ? 'задание' : target.length + ' заданий'), async (signal) => {
+      const {next, api} = await regenerate(s, lesson, target, signal);
       if (signal.aborted) return;
-      if (!next) throw Error('Новый вариант пока недоступен. Ваши ответы на месте. Повторите позже.');
-      if (!same) refillTask.current = next.tasks[next.index];
       set(next);
+      showResult('Обновлено · ' + target.length + ' из ' + target.length, api);
     });
   }
   function assemble(parts: number[]) {
@@ -223,6 +273,7 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
             {blocks.map((name, j) => (
               <button
                 key={name}
+                disabled={busy}
                 data-block={j}
                 aria-pressed={b === j}
                 className={button}
@@ -250,17 +301,13 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
             <h2 className="font-bold text-lg">
               {b + 1}. {blocks[b]}
             </h2>
-            {!writing && (
-              <button className={button} disabled={busy} onClick={() => renew(slots)}>
-                Новый блок
-              </button>
-            )}
           </div>
           {!writing && (
             <div className="flex flex-wrap gap-2">
               {slots.map((n) => (
                 <button
                   className={button}
+                  disabled={busy}
                   data-slot={n}
                   key={n}
                   aria-pressed={n === index}
@@ -301,7 +348,7 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
                   <button
                     key={part}
                     className={button}
-                    disabled={answered}
+                    disabled={busy || answered}
                     onClick={() => assemble(e.parts!.filter((_, j) => j !== k))}
                   >
                     {t.options[part]}
@@ -316,7 +363,7 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
                   <button
                     key={j}
                     className={button}
-                    disabled={answered || e.parts?.includes(j)}
+                    disabled={busy || answered || e.parts?.includes(j)}
                     onClick={() => assemble([...(e.parts || []), j])}
                   >
                     {opt}
@@ -379,11 +426,21 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
             </div>
           )}
           {error && <p role="alert">{error}</p>}
+          <div role="status" className="text-xs empty:hidden">{busy ? pending + ' · DeepSeek · ' + elapsed + ' с' : notice}</div>
           <div className="flex flex-wrap gap-2 justify-between">
-            <button className={button} disabled={busy} onClick={() => renew([index])}>
-              <RefreshCw size={15} />
-              Новый вариант
-            </button>
+            <label className="tw-button tw-renew">
+              <RefreshCw size={14} /> Обновить <ChevronDown size={14} />
+              <select aria-label="Обновить через DeepSeek" disabled={busy} value=""
+                onChange={ev => {
+                  const value = ev.target.value;
+                  if (value) renew(value === 'set' ? range(0, 49) : value === 'block' ? slots : [index]);
+                }}>
+                <option value="" disabled>Сгенерировать через DeepSeek</option>
+                <option value="item">{writing ? 'Тему мини-текста' : 'Это задание'}</option>
+                {!writing && <option value="block">Блок · 6 заданий</option>}
+                <option value="set">Весь комплект · 49 заданий</option>
+              </select>
+            </label>
             {!answered ? (
               <button
                 className={primary}
@@ -391,10 +448,10 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
                 onClick={check}
               >
                 <Check size={16} />
-                {busy ? 'Подождите…' : 'Проверить'}
+                Проверить
               </button>
             ) : !writing && next !== undefined ? (
-              <button className={primary} onClick={() => navigate(next)}>
+              <button disabled={busy} className={primary} onClick={() => navigate(next)}>
                 Дальше
                 <ChevronRight size={16} />
               </button>
@@ -417,20 +474,18 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
                 ? 'черновик'
                 : 'не начат'}
           </p>
-          <div className="flex flex-wrap gap-2">
-            {score < done && (
-              <button disabled={busy} className={button} onClick={() => set(resetEntries(s, true))}>
-                Повторить ошибки
+          {(done > 0 || s.entries.some(entry => entry.text)) && (
+            <div className="flex flex-wrap gap-4 text-sm">
+              {score < done && (
+                <button disabled={busy} onClick={() => { report(''); warn(''); set(resetEntries(s, true)); }}>
+                  Повторить ошибки
+                </button>
+              )}
+              <button disabled={busy} onClick={() => renew(range(0, 49), true)}>
+                Очистить ответы без генерации
               </button>
-            )}
-            <button disabled={busy} className={button} onClick={() => renew(range(0, 49), true)}>
-              <RotateCcw size={14} />
-              Повторить тот же комплект
-            </button>
-            <button disabled={busy} className={button} onClick={() => renew(range(0, 49))}>
-              Новый комплект
-            </button>
-          </div>
+            </div>
+          )}
           {!!(s.attempts.length + s.writing.length) && (
             <details>
               <summary>Завершённые попытки</summary>

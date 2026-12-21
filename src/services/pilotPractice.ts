@@ -1,6 +1,8 @@
-import { makeTask, fits, skillFor, type Task, type Seen } from '../../web/lib/pilot.js';
+import { lessons, fits, renderTask, fingerprint, type Task, type Seen } from '../../web/lib/pilot.js';
 
+export interface ApiInfo { model: string; tokens: number | null; ms: number }
 export interface Review {
+  api?: ApiInfo;
   correct: boolean;
   feedback: string;
   other: string;
@@ -18,6 +20,7 @@ export interface Entry {
   review?: Review;
 }
 export interface Session {
+  source?: 'anywai';
   tasks: Task[];
   entries: Entry[];
   history: Seen[];
@@ -30,42 +33,21 @@ export interface Session {
 const blank = (): Entry => ({ text: '' });
 const key = (lesson: string) => 'tw_practice_v1_' + lesson;
 const summary = ({ scene, words, slot, fingerprint }: Task) => ({ scene, words, slot, fingerprint });
-const cache = new Map<string, Task[]>();
-const cacheKey = (lesson: string) => 'tw_spare_v1_' + lesson;
-function spares(lesson: string) {
-  if (!cache.has(lesson)) {
-    let items: Task[] = [];
-    try {
-      const parsed = JSON.parse(localStorage.getItem(cacheKey(lesson)) || '[]');
-      if (Array.isArray(parsed))
-        items = parsed.filter(
-          (t) => t?.lesson === lesson && t.skill === skillFor(lesson, t.slot) && Array.isArray(t.words),
-        );
-    } catch {
-      /* no persistent storage */
-    }
-    cache.set(lesson, items);
-  }
-  return cache.get(lesson)!;
-}
-function put(lesson: string, items: Task[]) {
-  const next = items.slice(-60);
-  cache.set(lesson, next);
-  try {
-    localStorage.setItem(cacheKey(lesson), JSON.stringify(next));
-  } catch {
-    /* memory cache */
-  }
-}
 export function readSession(lesson: string): Session {
   try {
+    for (const id of lessons) localStorage.removeItem('tw_spare_v1_' + id);
+    localStorage.removeItem('tw_last_refill');
     const saved = JSON.parse(localStorage.getItem(key(lesson)) || 'null');
     if (
       saved?.tasks?.length === 49 &&
       saved.entries?.length === 49 &&
       saved.tasks.every((t: Task, i: number) => t.lesson === lesson && t.slot === i)
     )
-      return saved;
+      return saved.source === 'anywai' ? saved : {
+        ...saved,
+        // Existing responses stay paired with the questions they answered.
+        tasks: saved.tasks.filter((_: Task, i: number) => saved.entries[i].text || saved.entries[i].correct !== undefined),
+      };
   } catch {
     /* start in memory */
   }
@@ -79,11 +61,7 @@ export function readSession(lesson: string): Session {
     positions: Array(9).fill(0),
     completed: false,
   };
-  return replace(
-    state,
-    lesson,
-    Array.from({ length: 49 }, (_, i) => i),
-  )!;
+  return state;
 }
 export function persist(lesson: string, state: Session) {
   try {
@@ -106,35 +84,53 @@ export function overview(lesson: string) {
     /* private storage */
   }
 }
-export function replace(s: Session, lesson: string, slots: number[]): Session | null {
+interface Batch { rows: string[][]; topics: string[][]; api: ApiInfo }
+function replace(s: Session, lesson: string, slots: number[], batch: Batch): Session | null {
+  const migrating = !s.source && s.tasks.length > 0;
   const avoid = [...s.history, ...s.tasks.map(summary)];
   const tasks = s.tasks.slice(),
     entries = s.entries.slice(),
     positions = s.positions.slice();
-  let stock = spares(lesson);
+
   const chosen: Seen[] = [];
   for (const slot of slots) {
-    const next = stock.find((t) => t.slot === slot && fits(t, avoid)) || makeTask(lesson, slot, avoid);
+    let next: Task | null = null;
+    {
+      const pool = slot === 48 ? batch.topics : batch.rows;
+      for (let k = 0; k < pool.length; k++) {
+        const task = renderTask(lesson, slot, pool[k]);
+        task.fingerprint = fingerprint(task);
+        if ((slot !== 48 && !task.words.length) || (slot !== 48 && !task.answer) || !fits(task, avoid)) continue;
+        next = task;
+        pool.splice(k, 1);
+        break;
+      }
+    }
     if (!next) return null;
-    stock = stock.filter((t) => t !== next);
     tasks[slot] = next;
     entries[slot] = blank();
     const record = summary(next);
     chosen.push(record);
     avoid.push(record);
   }
-  put(lesson, stock);
-  const index = slots[0];
+  if (migrating) {
+    for (const task of s.tasks) {
+      tasks[task.slot] = task;
+      entries[task.slot] = s.entries[task.slot];
+    }
+  }
+  const index = migrating ? s.index : slots[0];
   positions[Math.floor(index / 6)] = index % 6;
-  if (slots.length === 49) positions.fill(0);
+  if (slots.length === 49 && !migrating) positions.fill(0);
   return {
     ...s,
+    source: 'anywai',
     tasks,
     entries,
     positions,
     index,
     history: [...s.history, ...chosen].slice(-100),
-    completed: s.completed && index === 48,
+    completed: s.completed && (migrating || index === 48),
   };
 }
 export function resetEntries(s: Session, mistakes: boolean) {
@@ -149,75 +145,59 @@ export function resetEntries(s: Session, mistakes: boolean) {
     entries: s.entries.map((e, i) => (!mistakes || (i < 48 && e.correct === false) ? blank() : e)),
   };
 }
-const endpoint = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '') + '/grammar';
-let refillAfter = 0;
+const endpoint = (import.meta.env?.VITE_API_URL || '/api').replace(/\/$/, '') + '/grammar';
+
 export async function request(body: Record<string, unknown>, signal: AbortSignal) {
-  let message = 'Проверка сейчас недоступна. Ответ остался в поле ввода. Попробуйте позже.';
+  const generating = body.action === 'generate';
+  const kept = generating ? 'Задания и ответы сохранены.' : 'Ответ остался в поле ввода.';
+  let message = 'Не удалось связаться с сервисом. ' + kept;
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(39000)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(body.scope === 'set' ? 91000 : 40000)]),
     });
     if (!res.ok) {
       const details = await res.json().catch(() => null);
       if (res.status === 429 && details?.error === 'quota') {
         const seconds = details.retryAfter;
         const delay = Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 0;
-        refillAfter = Date.now() + (delay || 90) * 1000;
         const when = delay > 90 ? 'через ' + Math.ceil(delay / 60) + ' мин.' : delay ? 'через ' + delay + ' сек.' : 'позже.';
-        message = 'Сервис проверки временно ограничил запросы. Ответ остался в поле ввода. Попробуйте ' + when;
-      } else if (details?.error === 'busy') {
-        message = 'Сервер занят. Ответ остался в поле ввода. Попробуйте через несколько секунд.';
+        message = 'Сервис проверки временно ограничил запросы. ' + kept + ' Попробуйте ' + when;
+      } else {
+        const messages: Record<string, string> = {
+          busy: 'Сервер занят. Попробуйте через несколько секунд.',
+          timeout: 'DeepSeek не успел ответить.',
+          incomplete: 'DeepSeek вернул незаконченный ответ.',
+          format: 'Не удалось подтвердить результат DeepSeek.',
+          unconfigured: 'Ключ AnyWAI не настроен.',
+          refresh: 'Обновите страницу.',
+          unavailable: 'AnyWAI не ответил на запрос.',
+        };
+        message = (messages[details?.error] || 'Ошибка сервиса.') + ' ' + kept;
       }
       throw Error('unavailable');
     }
     return await res.json();
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'TimeoutError') throw Error('DeepSeek не успел ответить. ' + kept);
     throw Error(message);
   }
 }
-// Fetch only for the open slot. No student text or answers are included.
-export async function refill(s: Session, lesson: string, signal: AbortSignal, force = false) {
-  const slot = s.index;
-  if (
-    !navigator.onLine ||
-    Date.now() < refillAfter ||
-    spares(lesson).some((t) => t.slot === slot && fits(t, [...s.history, ...s.tasks]))
-  )
-    return;
-  if (!force) {
-    try {
-      if (Date.now() - Number(localStorage.getItem('tw_last_refill')) < 90000) return;
-      localStorage.setItem('tw_last_refill', String(Date.now()));
-    } catch {
-      return;
-    }
-  }
-  const recent = [...s.history]
-    .reverse()
-    .sort((a, b) => Number(b.slot === slot) - Number(a.slot === slot))
-    .map((t) => [t.scene, ...t.words.filter((w) => !w.startsWith('ru:'))].join(' · ').slice(0, 90))
-    .slice(0, 24);
-  try {
-    const { items } = await request({ action: 'generate', lesson, slot, recent }, signal);
-    if (!Array.isArray(items) || signal.aborted) return;
-    const allowed = [...s.tasks, ...s.history, ...spares(lesson)];
-    const fresh: Task[] = [];
-    for (const t of items) {
-      if (
-        t?.lesson === lesson &&
-        t.slot === slot &&
-        t.skill === skillFor(lesson, slot) &&
-        Array.isArray(t.words) &&
-        fits(t, [...allowed, ...fresh])
-      )
-        fresh.push(t);
-    }
-    put(lesson, [...spares(lesson), ...fresh]);
-  } catch {
-    refillAfter = Math.max(refillAfter, Date.now() + 90000);
-  }
+
+// Send only scene keywords. Answers and drafts never enter generation prompts.
+export async function regenerate(s: Session, lesson: string, slots: number[], signal: AbortSignal) {
+  const scope = slots.length === 49 ? 'set' : slots.length === 6 ? 'block' : 'item';
+  const recent = [...new Set([...s.tasks, ...s.history.slice().reverse()]
+    .filter(t => scope === 'set' || (t.slot === 48) === (slots[0] === 48))
+    .map(t => (t.slot === 48 ? t.scene : t.words.join(' ') || t.scene).slice(0, 60)))]
+    .slice(0, 120);
+  const batch: Batch = await request({ action: 'generate', scope, lesson, slot: slots[0], recent }, signal);
+  signal.throwIfAborted();
+  const next = batch?.api?.model && Array.isArray(batch.rows) && Array.isArray(batch.topics)
+    ? replace(s, lesson, slots, batch) : null;
+  if (!next) throw Error('DeepSeek не дал достаточно разных заданий. Задания и ответы сохранены.');
+  return {next, api: batch.api};
 }
