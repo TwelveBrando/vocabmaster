@@ -25,6 +25,7 @@ const targets = [
   ['this', 'these', 'that', 'those'],
 ];
 export const model = 'deepseek-v4.1-flash-1214';
+const timeoutMs = 35000;
 
 async function complete(url, key, body, signal) {
   const response = await fetch(url, {
@@ -49,15 +50,16 @@ async function complete(url, key, body, signal) {
   return JSON.parse(choice.message.content);
 }
 
-export async function anywai(system, data, schema, signal = AbortSignal.timeout(18000)) {
+export async function anywai(system, data, schema, signal = AbortSignal.timeout(timeoutMs)) {
   return complete('https://api.anywai.ru/v1/chat/completions', process.env.ANYWAI_API_KEY, {
     model,
-    max_tokens: data.recent ? 700 : data.skill === 'writing' ? 1800 : 650,
+    max_tokens: data.recent ? 1800 : data.skill === 'writing' ? 2200 : 1200,
     thinking: { type: 'disabled' },
     response_format: { type: 'json_object' },
     messages: [
-      { role: 'system', content: system + '\nReturn only a JSON object following this JSON Schema. ' +
-        'Use empty strings for optional notes and empty arrays for absent evidence. ' + JSON.stringify(schema) },
+      { role: 'system', content: system + '\nReturn only one compact JSON object. ' +
+        (data.recent ? 'Use {"rows":[["..."],["..."],["..."],["..."]]} with the specified strings per row. No commentary.'
+          : 'Use empty strings for optional notes and empty arrays for absent evidence. JSON Schema: ' + JSON.stringify(schema)) },
       { role: 'user', content: JSON.stringify(data) },
     ],
   }, signal);
@@ -306,7 +308,7 @@ export function grammarRoute(provider = anywai) {
       const data = generate ? { ...meta, recent } : { ...meta, task, answer, categories };
       const schema = generate ? proposal : grade(categories);
       // One shared deadline. Retry only transient or invalid output, never a quota or credential failure.
-      const signal = AbortSignal.timeout(18000);
+      const signal = AbortSignal.timeout(timeoutMs);
       for (let attempt = 0; attempt < 2; attempt++) {
         if (generate) generated++;
         try {
@@ -323,7 +325,7 @@ export function grammarRoute(provider = anywai) {
               : signal.aborted ? 'timeout' : 'provider';
             console.warn('grammar', action, code);
           }
-          if (attempt || !known || signal.aborted || Date.now() - now > 12000 ||
+          if (attempt || !known || signal.aborted || Date.now() - now > 20000 ||
               (generate && (generated >= 20 || reviews))) throw error;
         }
       }
