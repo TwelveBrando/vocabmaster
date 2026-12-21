@@ -408,6 +408,12 @@ async function reviewAudit() {
   const compactReply = await request(compact, {...generation, scope:'set'});
   assert.equal(compactReply.body.rows.length, 67);
   assert.equal(compactReply.body.topics.length, 1);
+  const pairs = grammarRoute(async () => ({
+    rows: ['lamp|лампа|лампы|on the desk|на столе', 'tree|дерево|деревья'],
+    places: ['in a bag|в сумке']
+  }));
+  const pairedResult = await request(pairs, {...generation, lesson: lessons[2], trial: 'terra'});
+  assert.deepEqual(pairedResult.body.rows, [['lamp','лампа','лампы','on the desk','lamps','на столе']]);
   const pending = request(mixed, generation);
   const firstReview = request(mixed, payload);
   const secondReview = request(mixed, payload);
