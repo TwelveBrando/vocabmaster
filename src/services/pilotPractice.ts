@@ -161,7 +161,7 @@ export async function request(body: Record<string, unknown>, signal: AbortSignal
       credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(body.scope === 'set' ? 91000 : 40000)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(body.scope === 'set' ? 106000 : 71000)]),
     });
     if (!res.ok) {
       const details = await res.json().catch(() => null);
