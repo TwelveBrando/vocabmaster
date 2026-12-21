@@ -570,6 +570,7 @@ export function App() {
 
       {/* Settings Modal */}
       <SettingsModal
+        grammarOnly={isGrammarActive}
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         settings={settings}

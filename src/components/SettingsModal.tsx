@@ -8,6 +8,7 @@ import { executeThemeTransition } from '../utils/themeTransition';
 import { FlowButton } from './ui/flow-button';
 
 interface SettingsModalProps {
+  grammarOnly: boolean;
   isOpen: boolean;
   onClose: () => void;
   settings: AISettings;
@@ -16,6 +17,7 @@ interface SettingsModalProps {
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
+  grammarOnly,
   isOpen,
   onClose,
   settings,
@@ -212,7 +214,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       />
 
       {/* Modal Surface */}
-      <div className={`settings-modal-panel relative w-full max-w-4xl rounded-2xl sm:rounded-3xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-all z-10 ${currentThemeConfig.modalBg} ${currentThemeConfig.cardBorder}`}>
+      <div className={`settings-modal-panel relative w-full ${grammarOnly ? 'max-w-2xl' : 'max-w-4xl'} rounded-2xl sm:rounded-3xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-all z-10 ${currentThemeConfig.modalBg} ${currentThemeConfig.cardBorder}`}>
         {/* Header */}
         <div className={`flex items-center justify-between gap-3 px-4 py-4 sm:px-8 sm:py-5 border-b ${currentThemeConfig.modalHeaderBg} ${currentThemeConfig.cardBorder}`}>
           <div className="flex min-w-0 items-center gap-3.5">
@@ -223,10 +225,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
             <div className="min-w-0">
               <h3 className={`text-base sm:text-xl font-extrabold tracking-tight ${currentThemeConfig.textPrimary}`}>
-                <span className="sm:hidden">Настройки</span><span className="hidden sm:inline">Оформление & Настройки генерации и перевода</span>
+                {grammarOnly ? 'Оформление' : 'Настройки словаря и оформления'}
               </h3>
               <p className={`hidden text-xs sm:block sm:text-sm mt-0.5 ${currentThemeConfig.textSecondary}`}>
-                2 темы, модели генерации, Яндекс.Словарь и параметры тестирования
+                {grammarOnly ? 'Выберите тему. Изменения сохраняются сразу.' : 'Тема, тренировка слов и дополнительные настройки перевода'}
               </p>
             </div>
           </div>
@@ -234,6 +236,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Закрыть настройки"
             className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
               currentThemeConfig.isLight ? 'hover:bg-slate-200 text-slate-600' : 'hover:bg-white/10 text-slate-400 hover:text-white'
             }`}
@@ -244,12 +247,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Content Body */}
         <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-4 sm:gap-8 sm:p-8">
-          {/* Section 1: AI Provider & API Keys (Priority #1) */}
+          {!grammarOnly && (
+            <details className="order-last border-t border-current/15 pt-4">
+              <summary className={`cursor-pointer text-sm font-bold ${currentThemeConfig.textPrimary}`}>
+                Перевод и контекст слов · необязательно
+              </summary>
+              <div className="mt-5 flex flex-col gap-6">
+                <p className={`text-sm ${currentThemeConfig.textSecondary}`}>
+                  Эти ключи используются только в словаре и тренировке слов. Для грамматики они не нужны.
+                </p>
           <div className="flex flex-col gap-5">
             <div className="flex flex-col items-start justify-between gap-2 sm:flex-row sm:items-center">
               <label className={`text-xs font-bold uppercase tracking-wider flex items-center gap-2 ${currentThemeConfig.textMuted}`}>
                 <Cpu className={`w-4 h-4 ${currentThemeConfig.accentText}`} />
-                Провайдеры & Генерация тестов (Gemini, Groq, OpenRouter)
+                Контекст для словарных тестов
               </label>
 
               <div className="flex items-center gap-2">
@@ -261,7 +272,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 ) : (
                   <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20">
                     <AlertCircle className="w-3.5 h-3.5" />
-                    Ключи не введены
+                    Без личных ключей
                   </span>
                 )}
               </div>
@@ -405,7 +416,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       { id: 'qwen/qwen3.8-27b', name: 'Qwen 3.8 27B', tag: 'Точная', desc: 'Актуальная быстрая модель для языковых задач' },
                     ],
                     gemini: [
-                      { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', tag: 'Рекомендуется', desc: 'Самая быстрая бесплатная модель для упражнений' },
+                      { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', tag: 'Рекомендуется', desc: 'Быстрая подготовка слов' },
                       { id: 'gemini-3.7-flash', name: 'Gemini 3.7 Flash', tag: 'Качество', desc: 'Более глубокая, но может отвечать заметно дольше' },
                       { id: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash', tag: 'Баланс', desc: 'Стабильная модель прошлого поколения' },
                       { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', tag: 'Стабильная', desc: 'Быстрая Flash от Google' },
@@ -583,10 +594,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               <p className={`text-[11px] leading-relaxed mt-1 ${currentThemeConfig.textMuted}`}>
-                💡 Приложение использует многоуровневый каскад: <strong>Яндекс.Словарь</strong> (при указании ключа) ➔ <strong>Google Translate GTX Client</strong> (высокоскоростной мгновенный перевод &lt;40мс без лимитов) ➔ <strong>База Oxford/Cambridge CEFR</strong>. Переводы отображаются мгновенно и никогда не зависают.
+                Ключ Яндекс.Словаря можно оставить пустым. Для перевода доступны и другие источники.
               </p>
             </div>
           </div>
+
+
+              </div>
+            </details>
+          )}
 
           {/* Section 3: unified visual mode */}
           <div className="flex flex-col gap-4 pt-4 border-t border-slate-200/50 dark:border-white/10">
@@ -600,7 +616,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {allThemesList.map((themeId) => {
                 const t = THEMES[themeId];
                 const isSelected = formData.theme === themeId;
@@ -647,6 +663,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </div>
 
+          {!grammarOnly && <>
           {/* Section 4: Test Automation & Speed */}
           <div className="flex flex-col gap-4 pt-4 border-t border-slate-200/50 dark:border-white/10">
             <label className={`text-xs font-bold uppercase tracking-wider flex items-center gap-2 ${currentThemeConfig.textMuted}`}>
@@ -690,9 +707,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <span>Очистить кэш</span>
             </button>
           </div>
+          </>}
         </div>
 
-        {/* Footer */}
+        {!grammarOnly && (
         <div className={`flex items-center justify-between gap-2 border-t px-4 py-3 sm:gap-4 sm:px-8 sm:py-4.5 ${currentThemeConfig.modalFooterBg} ${currentThemeConfig.cardBorder}`}>
           <button
             type="button"
@@ -712,6 +730,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             text={isSaved ? 'Сохранено ✓' : 'Сохранить настройки'}
           />
         </div>
+        )}
       </div>
     </div>
   );

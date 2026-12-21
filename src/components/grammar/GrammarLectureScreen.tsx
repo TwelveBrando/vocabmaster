@@ -44,7 +44,7 @@ export const GrammarLectureScreen: React.FC<GrammarLectureScreenProps> = ({
   const nextSubtopic = currentTopicInfo?.topic.subtopics[currentTopicInfo.subtopicIndex + 1];
 
   return (
-    <div className="w-full max-w-4xl mx-auto px-4 sm:px-10 py-6 flex flex-col gap-8 h-full flex-1 min-h-0 overflow-y-auto select-text animate-fadeIn relative z-10 pb-20 font-sans">
+    <div className="w-full max-w-4xl mx-auto px-4 sm:px-10 py-6 flex flex-col gap-8 h-full flex-1 min-h-0 overflow-y-auto select-text relative z-10 pb-20 font-sans">
       {/* Top Header Navigation */}
       <div className="flex items-center justify-between gap-4 select-none">
         <button
@@ -70,7 +70,7 @@ export const GrammarLectureScreen: React.FC<GrammarLectureScreenProps> = ({
       </div>
 
       {/* Book Editorial Container */}
-      <article className={`tw-reading ${theme.isLight?'tw-light':''} ${theme.cardBorder} rounded-3xl p-6 sm:p-12 border shadow-xl  flex flex-col gap-8 leading-relaxed`}>
+      <article className={`tw-reading ${theme.cardBg} ${theme.cardBorder} rounded-3xl p-6 sm:p-12 border shadow-xl  flex flex-col gap-8 leading-relaxed`}>
         {/* Book Header / Chapter Meta */}
         <header className="border-b pb-6 flex flex-col gap-2 border-slate-200/50 dark:border-white/10">
           <div className="flex items-center gap-2 select-none">

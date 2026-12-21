@@ -106,30 +106,20 @@
   }
 }
 .tw-reading {
-  background-color: #171923;
-  color: #f6f7fb;
   flex-shrink: 0;
   overflow-wrap: anywhere;
+  /* Keep the theme's glass tint. Blur the moving scene only, never the text. */
+  --reading-blur: 72px;
 }
-.tw-reading.tw-light {
-  background-color: #fff;
-  color: #152033;
+article.tw-reading {
+  -webkit-backdrop-filter: blur(var(--reading-blur)) !important;
+  backdrop-filter: blur(var(--reading-blur)) !important;
 }
-.tw-reading :is(h1, h2, h3, p, td, li) {
-  color: inherit !important;
-  opacity: 1 !important;
+@media (max-width: 767px), (pointer: coarse) {
+  .tw-reading { --reading-blur: 44px; }
 }
-@supports ((backdrop-filter: blur(24px)) or (-webkit-backdrop-filter: blur(24px))) {
-  @media (min-width: 701px) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .tw-reading {
-      -webkit-backdrop-filter: blur(24px);
-      backdrop-filter: blur(24px);
-      background-color: rgba(22, 24, 34, 0.95);
-    }
-    .tw-reading.tw-light {
-      background-color: rgba(255, 255, 255, 0.96);
-    }
-  }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .theme-language_explorer .tw-reading { background-color: rgb(0 0 0 / 65%); }
 }
 
 /* A filter on an ancestor creates a separate backdrop root. */
@@ -139,7 +129,6 @@
 }
 .tw-reading header > div > span:last-child {
   white-space: nowrap;
-  color: inherit;
 }
 .tw-reading header > div {
   flex-wrap: wrap;
