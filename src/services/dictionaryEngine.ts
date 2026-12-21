@@ -209,9 +209,9 @@ Return ONLY valid JSON:
         const data = await res.json();
         text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
       } else {
-        const endpoint = settings.provider === 'groq'
-          ? 'https://api.groq.com/openai/v1/chat/completions'
-          : 'https://openrouter.ai/api/v1/chat/completions';
+        const endpoint = settings.provider === 'custom'
+            ? (settings.baseUrl || 'http://localhost:11434/v1').replace(/\/+$/, '') + '/chat/completions'
+            : 'https://openrouter.ai/api/v1/chat/completions';
         const res = await fetch(endpoint, {
           method: 'POST',
           headers: {

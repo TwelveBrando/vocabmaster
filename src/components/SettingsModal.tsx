@@ -92,7 +92,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     // 3. Set default model for new provider if switching
     let nextModel = formData.model;
     if (newProvider === 'gemini') nextModel = 'gemini-3.5-flash-lite';
-    if (newProvider === 'groq') nextModel = 'openai/gpt-oss-120b';
     if (newProvider === 'openrouter') nextModel = 'google/gemini-2.0-flash-exp:free';
     if (newProvider === 'custom') nextModel = 'gpt-4o-mini';
 
@@ -114,10 +113,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     let detectedModel = formData.model;
 
     // Auto-detect provider if user pasted a key with known prefix
-    if (trimmed.startsWith('gsk_') && detectedProvider !== 'groq') {
-      detectedProvider = 'groq';
-      detectedModel = 'openai/gpt-oss-120b';
-    } else if (trimmed.startsWith('sk-or-') && detectedProvider !== 'openrouter') {
+    if (trimmed.startsWith('gsk_')) return;
+    if (trimmed.startsWith('sk-or-') && detectedProvider !== 'openrouter') {
       detectedProvider = 'openrouter';
       detectedModel = 'google/gemini-2.0-flash-exp:free';
     } else if ((trimmed.startsWith('AIza') || trimmed.startsWith('AQ.')) && detectedProvider !== 'gemini') {
@@ -196,7 +193,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const providersList: { id: AIProvider; label: string; desc: string; link: string; placeholder: string }[] = [
     { id: 'gemini', label: 'Google Gemini', desc: 'Flash-Lite • Free tier', link: 'aistudio.google.com/app/apikey', placeholder: 'AIzaSy...' },
-    { id: 'groq', label: 'Groq Cloud', desc: 'GPT-OSS • Free plan', link: 'console.groq.com', placeholder: 'gsk_...' },
     { id: 'openrouter', label: 'OpenRouter', desc: 'Любые модели', link: 'openrouter.ai/keys', placeholder: 'sk-or-...' },
     { id: 'custom', label: 'Custom / Local', desc: 'Ollama / совместимый API', link: 'localhost:11434', placeholder: 'sk-...' },
   ];
@@ -279,7 +275,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             {/* Provider Selector Cards with Live Key Status */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {providersList.map((p) => {
                 const isSelected = formData.provider === p.id;
                 const pKey = formData.apiKeys?.[p.id] || (formData.provider === p.id ? formData.apiKey : '') || '';
@@ -410,11 +406,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {(() => {
                   const modelPresets: Record<AIProvider, { id: string; name: string; tag: string; desc: string }[]> = {
-                    groq: [
-                      { id: 'openai/gpt-oss-120b', name: 'GPT-OSS 120B', tag: 'Рекомендуется', desc: 'Максимальное качество на бесплатном плане Groq' },
-                      { id: 'openai/gpt-oss-20b', name: 'GPT-OSS 20B', tag: 'Мгновенно', desc: 'Высокая скорость и экономный лимит' },
-                      { id: 'qwen/qwen3.8-27b', name: 'Qwen 3.8 27B', tag: 'Точная', desc: 'Актуальная быстрая модель для языковых задач' },
-                    ],
                     gemini: [
                       { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', tag: 'Рекомендуется', desc: 'Быстрая подготовка слов' },
                       { id: 'gemini-3.7-flash', name: 'Gemini 3.7 Flash', tag: 'Качество', desc: 'Более глубокая, но может отвечать заметно дольше' },

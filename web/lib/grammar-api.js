@@ -24,22 +24,15 @@ const targets = [
   ['question', 'negative'],
   ['this', 'these', 'that', 'those'],
 ];
-export const model = 'openai/gpt-oss-120b';
-export async function groq(system, data, schema, signal = AbortSignal.timeout(18000)) {
-  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+export const model = 'deepseek-v4.1-flash-1214';
+
+async function complete(url, key, body, signal) {
+  const response = await fetch(url, {
     method: 'POST',
+    redirect: 'error',
     signal,
-    headers: { Authorization: 'Bearer ' + process.env.GRAMMAR_GROQ_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      reasoning_effort: 'low',
-      max_completion_tokens: 2200,
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: JSON.stringify(data) },
-      ],
-      response_format: { type: 'json_schema', json_schema: { strict: true, name: 'practice', schema } },
-    }),
+    headers: { Authorization: 'Bearer ' + key.trim(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
   });
   if (!response.ok) {
     if (response.status === 429) {
@@ -52,8 +45,22 @@ export async function groq(system, data, schema, signal = AbortSignal.timeout(18
     throw Error('rejected');
   }
   const choice = (await response.json()).choices?.[0];
-  if (!choice?.message?.content || choice.finish_reason === 'length') throw Error('incomplete');
+  if (!choice?.message?.content?.trim() || choice.finish_reason === 'length') throw Error('incomplete');
   return JSON.parse(choice.message.content);
+}
+
+export async function anywai(system, data, schema, signal = AbortSignal.timeout(18000)) {
+  return complete('https://api.anywai.ru/v1/chat/completions', process.env.ANYWAI_API_KEY, {
+    model,
+    max_tokens: data.recent ? 700 : data.skill === 'writing' ? 1800 : 650,
+    thinking: { type: 'disabled' },
+    response_format: { type: 'json_object' },
+    messages: [
+      { role: 'system', content: system + '\nReturn only a JSON object following this JSON Schema. ' +
+        'Use empty strings for optional notes and empty arrays for absent evidence. ' + JSON.stringify(schema) },
+      { role: 'user', content: JSON.stringify(data) },
+    ],
+  }, signal);
 }
 
 function instruction(i, slot) {
@@ -238,8 +245,8 @@ export function verifyReview(lesson, slot, answer, result) {
 }
 
 // No student text or API keys in logs, cache keys, model history or error responses.
-// Only background generation has a local budget. Reviews share Groq's actual quota.
-export function grammarRoute(provider = groq) {
+// Only generation has a local daily budget.
+export function grammarRoute(provider = anywai) {
   let reviews = 0,
     generating = false,
     day = 0,
@@ -264,7 +271,10 @@ export function grammarRoute(provider = groq) {
         !text(task, 480))
     )
       return invalid();
-    if (provider === groq && !process.env.GRAMMAR_GROQ_KEY)
+    // Old pages have not shown the current disclosure. Do not forward their drafts.
+    if (provider === anywai && action === 'review' && req.body.allowAnywai !== true)
+      return res.status(409).json({ error: 'refresh' });
+    if (provider === anywai && !process.env.ANYWAI_API_KEY?.trim())
       return res.status(503).json({ error: 'unconfigured' });
     const now = Date.now();
     const generate = action === 'generate';
@@ -295,21 +305,24 @@ export function grammarRoute(provider = groq) {
         system += ' For each valid occurrence quote the WHOLE original sentence, including the subject and words after the verb. Never quote a verb by itself. Ignore greetings without a verb. Check that the quote contains the verb in its category. For contractions I’m means am, ’s means is, ’re means are.';
       const data = generate ? { ...meta, recent } : { ...meta, task, answer, categories };
       const schema = generate ? proposal : grade(categories);
-      // Share the original timeout across both attempts.
+      // One shared deadline. Retry only transient or invalid output, never a quota or credential failure.
       const signal = AbortSignal.timeout(18000);
       for (let attempt = 0; attempt < 2; attempt++) {
         if (generate) generated++;
         try {
           const result = await provider(system, data, schema, signal);
           const checked = generate ? candidates(lesson, slot, result) : verifyReview(lesson, slot, answer, result);
+          if (provider === anywai) res.set('X-Grammar-Model', model);
           return res.json(checked);
         } catch (error) {
           const retryable = ['schema', 'invalid evidence', 'mismatch', 'no candidates', 'upstream', 'incomplete'];
           const reason = error instanceof SyntaxError ? 'schema' : error?.message;
-          if (reason === 'quota') throw error;
           const known = retryable.includes(reason);
-          // Only fixed codes. Provider messages may contain the student's answer.
-          if (provider === groq) console.warn('grammar', action, known ? reason : signal.aborted ? 'timeout' : 'provider');
+          if (provider === anywai) {
+            const code = known || reason === 'quota' || reason === 'rejected' ? reason
+              : signal.aborted ? 'timeout' : 'provider';
+            console.warn('grammar', action, code);
+          }
           if (attempt || !known || signal.aborted || Date.now() - now > 12000 ||
               (generate && (generated >= 20 || reviews))) throw error;
         }

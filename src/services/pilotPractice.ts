@@ -168,7 +168,7 @@ export async function request(body: Record<string, unknown>, signal: AbortSignal
         const delay = Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 0;
         refillAfter = Date.now() + (delay || 90) * 1000;
         const when = delay > 90 ? 'через ' + Math.ceil(delay / 60) + ' мин.' : delay ? 'через ' + delay + ' сек.' : 'позже.';
-        message = 'Groq временно ограничил запросы. Ответ остался в поле ввода. Попробуйте ' + when;
+        message = 'Сервис проверки временно ограничил запросы. Ответ остался в поле ввода. Попробуйте ' + when;
       } else if (details?.error === 'busy') {
         message = 'Сервер занят. Ответ остался в поле ввода. Попробуйте через несколько секунд.';
       }

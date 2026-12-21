@@ -97,6 +97,17 @@ function different(tasks, what, block = false) {
   return { stories, duplicates };
 }
 async function sessionAudit() {
+  const { settingsService } = await load('src/services/settingsService.ts');
+  storage.set('vocabmaster_ai_settings', JSON.stringify({
+    provider: 'retired', model: 'old-model', apiKey: 'gsk_test_only',
+    apiKeys: { retired: 'gsk_test_only', gemini: 'gsk_test_only', openrouter: 'keep-this' },
+  }));
+  const migrated = settingsService.getSettings();
+  assert.equal(migrated.provider, 'gemini');
+  assert.equal(migrated.apiKey, '');
+  assert.equal(migrated.apiKeys.openrouter, 'keep-this');
+  assert.ok(!JSON.stringify(migrated).includes('gsk_test_only'));
+  storage.delete('vocabmaster_ai_settings');
   const { readSession, replace, persist, resetEntries, overview, refill, request } = await load(
     'src/services/pilotPractice.ts',
   );
@@ -173,7 +184,7 @@ async function sessionAudit() {
   const checkReviewRequest = () => request({ action: 'review' }, signal);
   try {
     globalThis.fetch = async () => Response.json({ error: 'quota', retryAfter: 13 }, { status: 429 });
-    await assert.rejects(checkReviewRequest, /Groq.*13 сек/);
+    await assert.rejects(checkReviewRequest, /Сервис проверки.*13 сек/);
     globalThis.fetch = async () => Response.json({ error: 'busy' }, { status: 503 });
     await assert.rejects(checkReviewRequest, /Сервер занят/);
     globalThis.fetch = async () => Response.json({ correct: true });
@@ -265,6 +276,50 @@ async function reviewAudit() {
     return response;
   };
   const payload = { lesson: lessons[0], slot: 48, action: 'review', task: 'Языковой клуб', answer: fixed };
+  const priorKey = process.env.ANYWAI_API_KEY;
+  const noNetwork = globalThis.fetch;
+  try {
+    const handler = grammarRoute();
+    delete process.env.ANYWAI_API_KEY;
+    const disclosed = { ...payload, allowAnywai: true };
+    assert.equal((await request(handler, disclosed)).body.error, 'unconfigured');
+    process.env.ANYWAI_API_KEY = 'test-fixture';
+    assert.equal((await request(handler, payload)).code, 409);
+    const sent = [];
+    globalThis.fetch = async (url, opts) => {
+      const body = JSON.parse(opts.body);
+      sent.push({ url, opts, body });
+      const result = sent.length === 1 ? reply(...ok, sample(good, 'are')) : { rows: [['in the park', 'в парке']] };
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(result) } }] });
+    };
+    const liveReview = await request(handler, { ...disclosed, model: 'other', user: 'private-id' });
+    assert.equal(liveReview.body.correct, true);
+    assert.equal((await request(handler, { lesson: lessons[0], slot: 0, action: 'generate' })).code, 200);
+    assert.equal(sent.length, 2);
+    for (const { url, opts, body } of sent) {
+      assert.equal(url, 'https://api.anywai.ru/v1/chat/completions');
+      assert.equal(opts.redirect, 'error');
+      assert.equal(opts.headers.Authorization, 'Bearer test-fixture');
+      assert.equal(body.model, 'deepseek-v4.1-flash-1214');
+      assert.equal(body.thinking.type, 'disabled');
+      assert.equal(body.response_format.type, 'json_object');
+      assert.ok(!opts.body.includes('private-id'));
+      assert.ok(!opts.body.includes('test-fixture'));
+    }
+    assert.equal(JSON.parse(sent[0].body.messages[1].content).answer, fixed);
+    assert.ok(!sent[1].opts.body.includes(fixed));
+    let quotaCalls = 0;
+    globalThis.fetch = async () => {
+      quotaCalls++;
+      return new Response('private failure', { status: 429, headers: { 'Retry-After': '8' } });
+    };
+    assert.deepEqual((await request(handler, disclosed)).body, { error: 'quota', retryAfter: 8 });
+    assert.equal(quotaCalls, 1);
+  } finally {
+    if (priorKey === undefined) delete process.env.ANYWAI_API_KEY;
+    else process.env.ANYWAI_API_KEY = priorKey;
+    globalThis.fetch = noNetwork;
+  }
   const simulate = async (provider, code) => {
     const result = await request(grammarRoute(provider), payload);
     assert.equal(result.code, code);

@@ -317,7 +317,7 @@ Return ONLY a valid JSON object with the following schema:
     throw new Error(`${prefix} ${lastError || 'Повторите позже.'}`);
   }
 
-  private static async queryGroqOrOpenAI(
+  private static async queryOpenAICompatible(
     words: AIWordRequest[],
     settings: AISettings,
     endpoint: string,
@@ -423,7 +423,7 @@ Return ONLY a valid JSON object with the following schema:
     // 2. If no API key is provided, use smart fallback distractor pool for missing words
     if (!settings.apiKey || settings.apiKey.trim() === '') {
       if (missing.some(m => !m.initialData)) {
-        errors.push('API-ключ не указан в настройках (⚙️). Варианты ответов созданы по грамматическим категориям. Укажите ключ Gemini/Groq для умной генерации.');
+        errors.push('API-ключ не указан в настройках (⚙️). Варианты ответов созданы по грамматическим категориям. Укажите ключ выбранного провайдера для умной генерации.');
       }
 
       const fallbackReady: CachedWordData[] = [];
@@ -478,16 +478,8 @@ Return ONLY a valid JSON object with the following schema:
         const readyInBatch: CachedWordData[] = [];
         if (settings.provider === 'gemini') {
           batchResults = await this.queryGemini(batch, settings, control?.signal);
-        } else if (settings.provider === 'groq') {
-          batchResults = await this.queryGroqOrOpenAI(
-            batch,
-            settings,
-            'https://api.groq.com/openai/v1/chat/completions',
-            'openai/gpt-oss-120b',
-            control?.signal,
-          );
         } else if (settings.provider === 'openrouter') {
-          batchResults = await this.queryGroqOrOpenAI(
+          batchResults = await this.queryOpenAICompatible(
             batch,
             settings,
             'https://openrouter.ai/api/v1/chat/completions',
@@ -495,7 +487,7 @@ Return ONLY a valid JSON object with the following schema:
             control?.signal,
           );
         } else if (settings.provider === 'custom' && settings.baseUrl) {
-          batchResults = await this.queryGroqOrOpenAI(
+          batchResults = await this.queryOpenAICompatible(
             batch,
             settings,
             `${settings.baseUrl.replace(/\/$/, '')}/chat/completions`,

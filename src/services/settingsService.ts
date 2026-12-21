@@ -11,7 +11,6 @@ const DEFAULT_SETTINGS: AISettings = {
   apiKey: '',
   apiKeys: {
     gemini: '',
-    groq: '',
     openrouter: '',
     custom: '',
   },
@@ -42,6 +41,14 @@ const DEFAULT_SESSION_STATE: SessionState = {
   bankWordCount: 15,
 };
 
+// A retired provider's key and model must never be reused by its replacement.
+function supportedSettings(settings: Partial<AISettings>): Partial<AISettings> {
+  const provider = settings.provider;
+  if (!provider || provider === 'gemini' || provider === 'openrouter' || provider === 'custom') return settings;
+  return { ...settings, provider: DEFAULT_SETTINGS.provider, model: DEFAULT_SETTINGS.model, apiKey: '' };
+}
+const usable = (key = '') => key.trim().startsWith('gsk_') ? '' : key;
+
 export const settingsService = {
   getSettings(): AISettings {
     try {
@@ -50,25 +57,17 @@ export const settingsService = {
 
       if (stored) {
         try {
-          parsed = JSON.parse(stored);
+          parsed = supportedSettings(JSON.parse(stored));
         } catch {
           // ignore
         }
       }
 
-      // Auto-detect & fix misrouted keys (e.g. Groq key gsk_ accidentally saved in gemini slot)
       let keyGemini =
         parsed.apiKeys?.gemini ||
         (parsed.provider === 'gemini' ? parsed.apiKey : '') ||
         localStorage.getItem('vocabmaster_key_gemini') ||
         localStorage.getItem('gemini_api_key') ||
-        '';
-
-      let keyGroq =
-        parsed.apiKeys?.groq ||
-        (parsed.provider === 'groq' ? parsed.apiKey : '') ||
-        localStorage.getItem('vocabmaster_key_groq') ||
-        localStorage.getItem('groq_api_key') ||
         '';
 
       let keyOpenRouter =
@@ -77,17 +76,13 @@ export const settingsService = {
         localStorage.getItem('vocabmaster_key_openrouter') ||
         '';
 
-      let keyCustom =
+      const keyCustom =
         parsed.apiKeys?.custom ||
         (parsed.provider === 'custom' ? parsed.apiKey : '') ||
         localStorage.getItem('vocabmaster_key_custom') ||
         '';
 
       // Fix misplaced keys automatically
-      if (keyGemini.startsWith('gsk_')) {
-        if (!keyGroq) keyGroq = keyGemini;
-        keyGemini = '';
-      }
       if (keyGemini.startsWith('sk-or-')) {
         if (!keyOpenRouter) keyOpenRouter = keyGemini;
         keyGemini = '';
@@ -100,19 +95,12 @@ export const settingsService = {
         '';
 
       const apiKeys: Record<AIProvider, string> = {
-        gemini: keyGemini,
-        groq: keyGroq,
-        openrouter: keyOpenRouter,
-        custom: keyCustom,
+        gemini: usable(keyGemini),
+        openrouter: usable(keyOpenRouter),
+        custom: usable(keyCustom),
       };
 
-      // Determine active provider: STRICTLY respect user's choice!
-      let provider: AIProvider = parsed.provider || DEFAULT_SETTINGS.provider;
-
-      // If user had gsk_ key in gemini slot, fix active provider to groq
-      if (provider === 'gemini' && parsed.apiKey?.startsWith('gsk_')) {
-        provider = 'groq';
-      }
+      const provider: AIProvider = parsed.provider || DEFAULT_SETTINGS.provider;
 
       const currentApiKey = apiKeys[provider] || '';
       let model = parsed.model || DEFAULT_SETTINGS.model;
@@ -130,9 +118,6 @@ export const settingsService = {
         localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...parsed, model }));
       }
       if (provider === 'gemini') localStorage.setItem(GEMINI_FLASH_LITE_MIGRATION_KEY, '1');
-      if (provider === 'groq' && ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'].includes(model)) {
-        model = 'openai/gpt-oss-120b';
-      }
 
       return {
         ...DEFAULT_SETTINGS,
@@ -154,21 +139,15 @@ export const settingsService = {
       settingsRevision += 1;
       const apiKeys = {
         gemini: settings.apiKeys?.gemini || (settings.provider === 'gemini' ? settings.apiKey : '') || '',
-        groq: settings.apiKeys?.groq || (settings.provider === 'groq' ? settings.apiKey : '') || '',
         openrouter: settings.apiKeys?.openrouter || (settings.provider === 'openrouter' ? settings.apiKey : '') || '',
         custom: settings.apiKeys?.custom || (settings.provider === 'custom' ? settings.apiKey : '') || '',
       };
-
-      // Auto-route gsk_ to groq slot
-      if (apiKeys.gemini.startsWith('gsk_')) {
-        if (!apiKeys.groq) apiKeys.groq = apiKeys.gemini;
-        apiKeys.gemini = '';
-      }
 
       // Ensure the active provider's key is synced
       if (settings.apiKey) {
         apiKeys[settings.provider] = settings.apiKey;
       }
+      for (const id of Object.keys(apiKeys) as AIProvider[]) apiKeys[id] = usable(apiKeys[id]);
 
       const toSave: AISettings = {
         ...settings,
@@ -188,7 +167,6 @@ export const settingsService = {
         }
       };
       persistOrRemove(['vocabmaster_key_gemini', 'gemini_api_key'], apiKeys.gemini);
-      persistOrRemove(['vocabmaster_key_groq', 'groq_api_key'], apiKeys.groq);
       persistOrRemove(['vocabmaster_key_openrouter'], apiKeys.openrouter);
       persistOrRemove(['vocabmaster_key_custom'], apiKeys.custom);
       persistOrRemove(['yandex_dict_api_key', 'vocabmaster_key_yandex'], settings.yandexApiKey || '');
@@ -213,17 +191,16 @@ export const settingsService = {
           // Merge disk settings with local settings (disk takes precedence for non-empty keys)
           const merged: AISettings = {
             ...current,
-            ...diskSettings,
+            ...supportedSettings(diskSettings),
             apiKeys: {
               gemini: diskSettings.apiKeys?.gemini || current.apiKeys?.gemini || '',
-              groq: diskSettings.apiKeys?.groq || current.apiKeys?.groq || '',
               openrouter: diskSettings.apiKeys?.openrouter || current.apiKeys?.openrouter || '',
               custom: diskSettings.apiKeys?.custom || current.apiKeys?.custom || '',
             },
             yandexApiKey: diskSettings.yandexApiKey || current.yandexApiKey || '',
           };
           this.saveSettings(merged);
-          return merged;
+          return this.getSettings();
         }
       }
     } catch {

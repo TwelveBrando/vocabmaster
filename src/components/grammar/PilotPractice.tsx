@@ -56,6 +56,7 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
     [busy, loading] = useState(false),
     [storage, stored] = useState(true);
   const active = useRef<AbortController | null>(null),
+    refillTask = useRef<Session['tasks'][number] | null>(null),
     last = useRef(0);
   const index = s.index,
     b = Math.floor(index / 6),
@@ -79,8 +80,13 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
     stored(persist(lesson, s));
   }, [lesson, s]);
   useEffect(() => {
+    // Reserve paid background requests for learners actually replacing tasks.
+    if (refillTask.current !== t) return;
     const controller = new AbortController();
-    const timer = setTimeout(() => void refill(s, lesson, controller.signal), 1400);
+    const timer = setTimeout(() => {
+      refillTask.current = null;
+      void refill(s, lesson, controller.signal);
+    }, 1400);
     return () => {
       clearTimeout(timer);
       controller.abort();
@@ -145,7 +151,7 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
     if (!needsReview) return save(matchAnswer(t, e.text));
     void run(async (signal) => {
       const review = (await request(
-        { action: 'review', lesson, slot: index, task: t.prompt + ' ' + t.question, answer: e.text },
+        { action: 'review', lesson, slot: index, task: t.prompt + ' ' + t.question, answer: e.text, allowAnywai: true },
         signal,
       )) as Review;
       if (signal.aborted) return;
@@ -182,6 +188,7 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
       }
       if (signal.aborted) return;
       if (!next) throw Error('Новый вариант пока недоступен. Ваши ответы на месте. Повторите позже.');
+      if (!same) refillTask.current = next.tasks[next.index];
       set(next);
     });
   }
@@ -345,8 +352,8 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
           )}
           {(writing || free) && !answered && (
             <p className="text-xs">
-              Для проверки {writing ? 'текста' : 'другого варианта ответа'} условие и ответ будут отправлены в
-              Groq. Не указывайте личные данные.
+              Для проверки {writing ? 'текста' : 'другого варианта ответа'} отправим условие и ответ
+              в DeepSeek через AnyWAI. Не указывайте личные данные.
             </p>
           )}
           {answered && (

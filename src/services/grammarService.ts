@@ -420,22 +420,21 @@ export class GrammarService {
     };
     const legacyKeys: Record<AIProvider, string[]> = {
       gemini: ['vocabmaster_key_gemini', 'gemini_api_key'],
-      groq: ['vocabmaster_key_groq', 'groq_api_key'],
       openrouter: ['vocabmaster_key_openrouter'],
       custom: ['vocabmaster_key_custom'],
     };
 
-    return (
+    const key = (
       settings?.apiKeys?.[provider]
       || (settings?.provider === provider ? settings.apiKey : '')
       || legacyKeys[provider].map(stored).find(Boolean)
       || ''
     ).trim();
+    return key.startsWith('gsk_') ? '' : key;
   }
 
   private getModel(provider: AIProvider, settings?: AISettings): string {
     if (provider === 'gemini') return settings?.model || RECOMMENDED_GEMINI_MODEL;
-    if (provider === 'groq') return settings?.model || 'openai/gpt-oss-120b';
     if (provider === 'openrouter') return settings?.model || 'openrouter/free';
     return settings?.model || 'gpt-4o-mini';
   }
@@ -495,9 +494,7 @@ export class GrammarService {
       return text;
     }
 
-    const endpoint = provider === 'groq'
-      ? 'https://api.groq.com/openai/v1/chat/completions'
-      : provider === 'openrouter'
+    const endpoint = provider === 'openrouter'
         ? 'https://openrouter.ai/api/v1/chat/completions'
         : `${(settings?.baseUrl || 'http://localhost:11434/v1').replace(/\/+$/, '')}/chat/completions`;
 
