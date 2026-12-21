@@ -146,7 +146,7 @@ async function sessionAudit() {
         assert.ok(!options.body.includes('Учебная фраза'));
         calls.push(payload);
         const rows = slots.filter(n => n !== 48).map(() => fixture(lesson, 0));
-        return Response.json({rows, topics:[fixture(lesson, 48)], api:{model:'mock', tokens:17, ms:10}});
+        return Response.json({rows, topics:[fixture(lesson, 48)], api:{model:'gpt-6.1-terra', tokens:17, ms:10}});
       };
       const before = calls.length;
       const {next, api} = await regenerate(s, lesson, slots, new AbortController().signal);
@@ -173,7 +173,7 @@ async function sessionAudit() {
     assert.equal(repeat.entries.filter((e) => e.text).length, 0);
     let active = start;
     const savedState = JSON.stringify(active);
-    globalThis.fetch = async () => Response.json({rows:[], topics:[], api:{model:'mock'}});
+    globalThis.fetch = async () => Response.json({rows:[], topics:[], api:{model:'gpt-6.1-terra'}});
     await assert.rejects(regenerate(active, id, [0], new AbortController().signal));
     assert.equal(JSON.stringify(active), savedState);
     const changed = await replace(active, id, [48]);
@@ -302,10 +302,11 @@ async function reviewAudit() {
   try {
     const handler = grammarRoute();
     delete process.env.ANYWAI_API_KEY;
-    const disclosed = { ...payload, allowAnywai: true };
+    const disclosed = { ...payload, allowAnywai: true, reviewModel: 'gpt-6.1-terra' };
     assert.equal((await request(handler, disclosed)).body.error, 'unconfigured');
     process.env.ANYWAI_API_KEY = 'test-fixture';
     assert.equal((await request(handler, payload)).code, 409);
+    assert.equal((await request(handler, {...payload, allowAnywai:true})).code, 409);
     const sent = [];
     globalThis.fetch = async (url, opts) => {
       const body = JSON.parse(opts.body);
@@ -322,27 +323,19 @@ async function reviewAudit() {
       assert.equal(url, 'https://api.anywai.ru/v1/chat/completions');
       assert.equal(opts.redirect, 'error');
       assert.equal(opts.headers.Authorization, 'Bearer test-fixture');
-      assert.equal(body.model, 'deepseek-v4.1-flash-1214');
-      assert.equal(body.thinking.type, 'disabled');
+      assert.equal(body.model, 'gpt-6.1-terra');
+      assert.equal(body.reasoning_effort, 'none');
+      assert.ok(body.max_completion_tokens > 0);
+      assert.ok(!('thinking' in body) && !('enable_thinking' in body));
       assert.equal(body.response_format.type, 'json_object');
       assert.ok(!opts.body.includes('private-id'));
       assert.ok(!opts.body.includes('test-fixture'));
     }
     assert.equal(JSON.parse(sent[0].body.messages[1].content).answer, fixed);
     assert.ok(!sent[1].opts.body.includes(fixed));
-    const trial = await request(handler, {...disclosed, trial:'terra'});
-    assert.equal(trial.body.api.model, 'gpt-6.1-terra');
-    assert.equal(trial.body.api.confirmed, true);
-    assert.equal(trial.body.api.output, 28);
-    assert.equal(trial.body.correct, true);
-    const generated = await request(handler, {lesson:lessons[0],slot:0,action:'generate',scope:'item',trial:'terra'});
-    assert.equal(generated.code,200);
-    assert.equal(sent.length,4);
-    for(const {body} of sent.slice(2)) {
-      assert.equal(body.model, 'gpt-6.1-terra');
-      assert.equal(body.reasoning_effort,'none');
-      assert.ok(!('thinking' in body) && !('enable_thinking' in body));
-    }
+    assert.equal(liveReview.body.api.model, 'gpt-6.1-terra');
+    assert.equal(liveReview.body.api.confirmed, true);
+    assert.equal(liveReview.body.api.output, 28);
     let quotaCalls = 0;
     globalThis.fetch = async () => {
       quotaCalls++;
@@ -412,7 +405,7 @@ async function reviewAudit() {
     rows: ['lamp|лампа|лампы|on the desk|на столе', 'tree|дерево|деревья'],
     places: ['in a bag|в сумке']
   }));
-  const pairedResult = await request(pairs, {...generation, lesson: lessons[2], trial: 'terra'});
+  const pairedResult = await request(pairs, {...generation, lesson: lessons[2]});
   assert.deepEqual(pairedResult.body.rows, [['lamp','лампа','лампы','on the desk','lamps','на столе']]);
   const pending = request(mixed, generation);
   const firstReview = request(mixed, payload);

@@ -1,7 +1,7 @@
 import { lessons, fits, renderTask, fingerprint, type Task, type Seen } from '../../web/lib/pilot.js';
 
-const terraTrial = new URLSearchParams(globalThis.location?.search).get('grammar') === 'terra';
-export const grammarModel = terraTrial ? 'GPT-6.1 Terra' : 'DeepSeek';
+export const grammarModel = 'GPT-6.1 Terra';
+const grammarModelId = 'gpt-6.1-terra';
 export interface ApiInfo { model: string; tokens: number | null; ms: number }
 export interface Review {
   api?: ApiInfo;
@@ -162,7 +162,7 @@ export async function request(body: Record<string, unknown>, signal: AbortSignal
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(terraTrial ? { ...body, trial: 'terra' } : body),
+      body: JSON.stringify(generating ? body : { ...body, reviewModel: grammarModelId }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(body.scope === 'set' ? 106000 : 71000)]),
     });
     if (!res.ok) {
@@ -187,9 +187,9 @@ export async function request(body: Record<string, unknown>, signal: AbortSignal
       throw Error('unavailable');
     }
     const result = await res.json();
-    if (terraTrial && result?.api?.model !== 'gpt-6.1-terra') {
-      message = 'Пробный режим Terra пока недоступен. ' + kept;
-      throw Error('trial unavailable');
+    if (result?.api?.model && result.api.model !== grammarModelId) {
+      message = 'Модель на сервере обновляется. Попробуйте чуть позже. ' + kept;
+      throw Error('model mismatch');
     }
     return result;
   } catch (error) {

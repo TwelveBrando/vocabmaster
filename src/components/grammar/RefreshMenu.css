@@ -1,0 +1,73 @@
+.tw-refresh, .tw-refresh-menu {
+  --refresh-line: rgb(255 255 255 / 18%);
+  --refresh-hover: rgb(255 255 255 / 10%);
+  --refresh-text: #fafafa;
+  --refresh-secondary: #bec0c8;
+  --refresh-surface: #232428;
+}
+:is(.tw-refresh, .tw-refresh-menu)[data-tone='light'] {
+  --refresh-line: rgb(29 30 39 / 18%);
+  --refresh-hover: rgb(37 42 61 / 8%);
+  --refresh-text: #20232c;
+  --refresh-secondary: #545a68;
+  --refresh-surface: #fff;
+}
+button.tw-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 9px 13px;
+  gap: 8px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--refresh-text);
+  border: 1px solid var(--refresh-line);
+  border-radius: 13px;
+  cursor: pointer;
+}
+.tw-refresh:is(:hover, [aria-expanded='true']):not(:disabled) {
+  background: var(--refresh-hover);
+  border-color: var(--refresh-secondary);
+}
+.tw-refresh[aria-expanded='true'] svg:last-child { transform: rotate(180deg); }
+.tw-refresh:disabled { opacity: .55; cursor: default; }
+.tw-refresh-menu {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 10000;
+  box-sizing: border-box;
+  width: 276px;
+  padding: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--refresh-text);
+  background: var(--refresh-surface);
+  border: 1px solid var(--refresh-line);
+  border-radius: 17px;
+  box-shadow: 0 15px 40px rgb(0 0 0 / 22%), 0 3px 9px rgb(0 0 0 / 10%);
+}
+.tw-refresh-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px;
+  border-radius: 11px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.tw-refresh-menu :is(span, svg) { color: var(--refresh-secondary); flex-shrink: 0; }
+.tw-refresh-menu span { margin-left: auto; font-size: 12px; font-weight: 500; }
+.tw-refresh-menu button:is(:hover, :focus-visible) { background: var(--refresh-hover); }
+.tw-refresh-menu button:focus-visible, .tw-refresh:focus-visible {
+  outline: 2px solid var(--refresh-secondary);
+  outline-offset: -2px;
+}

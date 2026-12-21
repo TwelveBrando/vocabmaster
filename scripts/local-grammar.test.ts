@@ -24,7 +24,7 @@ globalThis.fetch = async (_, opts) => {
   let response:Response | undefined;
   await handler({body:payload}, {
     status(code:number) {throw Error(String(code))}, set(){},
-    json(body:object){response = Response.json({...body, api:{model:'mock',ms:3,tokens:5}})}
+    json(body:object){response = Response.json({...body, api:{model:'gpt-6.1-terra',ms:3,tokens:5}})}
   });
   return response!;
 };
@@ -55,4 +55,4 @@ assert.equal(score.maxPossible, 21);
 assert.equal(service.recordExerciseScore('old-score', 5, 5, 5, 15).passedExercises['old-score'].maxPossible, 15);
 assert.ok(service.getA1Topics().slice(1).every(topic => topic.subtopics.every(subtopic => subtopic.exercisesCount === 21)));
 assert.ok(service.getA1Topics()[0].subtopics.every(subtopic => subtopic.exercisesCount === 48));
-console.log('DeepSeek grammar mock passed', lessons.length, 'lessons');
+console.log('Terra grammar mock passed', lessons.length, 'lessons');

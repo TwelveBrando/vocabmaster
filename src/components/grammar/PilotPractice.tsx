@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, RefreshCw, ChevronRight, ChevronDown } from 'lucide-react';
+import { RefreshMenu } from './RefreshMenu';
+import { ArrowLeft, Check, ChevronRight } from 'lucide-react';
 import type { UITheme } from '../../types';
 import type { GrammarLecture } from '../../types/grammar';
 import { THEMES } from '../../styles/themes';
@@ -429,19 +430,13 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
           {error && <p role="alert">{error}</p>}
           <div role="status" className="text-xs empty:hidden">{busy ? pending + ' · ' + grammarModel + ' · ' + elapsed + ' с' : notice}</div>
           <div className="flex flex-wrap gap-2 justify-between">
-            <label className="tw-button tw-renew">
-              <RefreshCw size={14} /> Обновить <ChevronDown size={14} />
-              <select aria-label={'Обновить через ' + grammarModel} disabled={busy} value=""
-                onChange={ev => {
-                  const value = ev.target.value;
-                  if (value) renew(value === 'set' ? range(0, 49) : value === 'block' ? slots : [index]);
-                }}>
-                <option value="" disabled>Сгенерировать через {grammarModel}</option>
-                <option value="item">{writing ? 'Тему мини-текста' : 'Это задание'}</option>
-                {!writing && <option value="block">Блок · 6 заданий</option>}
-                <option value="set">Весь комплект · 49 заданий</option>
-              </select>
-            </label>
+            <RefreshMenu
+              light={!!theme.isLight}
+              disabled={busy}
+              writing={writing}
+              total={49}
+              onSelect={scope => renew(scope === 'set' ? range(0, 49) : scope === 'block' ? slots : [index])}
+            />
             {!answered ? (
               <button
                 className={primary}

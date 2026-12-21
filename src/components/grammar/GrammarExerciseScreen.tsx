@@ -17,6 +17,7 @@ import {
 import type { UITheme } from '../../types';
 import type { GrammarLecture, GrammarExercise, GrammarExerciseType } from '../../types/grammar';
 import { grammarAnswersMatch, grammarService } from '../../services/grammarService';
+import { RefreshMenu } from './RefreshMenu';
 import { grammarModel } from '../../services/pilotPractice';
 import { generateBatch, type Scope } from '../../services/grammarBatch';
 import { THEMES } from '../../styles/themes';
@@ -356,17 +357,7 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
           </div>
 
           {currentExercise && (
-            <label className="relative text-sm font-medium inline-flex items-center gap-2 rounded-lg px-2 py-2 focus-within:ring-2">
-              <Sparkles size={14} /> {isGenerating ? 'Генерация…' : 'Обновить ▾'}
-              <select aria-label={'Обновить через ' + grammarModel} value="" disabled={isGenerating}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                onChange={event => refresh(event.target.value as Scope)}>
-                <option value="" disabled>Сгенерировать через {grammarModel}</option>
-                <option value="item">Это задание</option>
-                <option value="block">Блок · 7 заданий</option>
-                <option value="set">Весь комплект · 21 задание</option>
-              </select>
-            </label>
+            <RefreshMenu light={!!theme.isLight} disabled={isGenerating} total={21} onSelect={refresh} />
           )}
         </div>
       </div>
