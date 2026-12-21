@@ -1,4 +1,4 @@
-import { overview } from '../../services/pilotPractice';
+import { grammarModel, overview } from '../../services/pilotPractice';
 import React, { useState } from 'react';
 import { 
   BookOpen, 
@@ -100,7 +100,7 @@ export const GrammarHubScreen: React.FC<GrammarHubScreenProps> = ({
             </h1>
 
             <p className={`text-xs sm:text-sm mt-1 max-w-2xl leading-relaxed ${theme.textSecondary}`}>
-              После каждой лекции можно потренироваться. DeepSeek создаёт задания по теме урока через AnyWAI. Свой ключ вводить не нужно.
+              После каждой лекции можно потренироваться. {grammarModel} создаёт задания по теме урока через AnyWAI. Свой ключ вводить не нужно.
             </p>
           </div>
         </div>

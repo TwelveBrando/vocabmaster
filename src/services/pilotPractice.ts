@@ -1,5 +1,7 @@
 import { lessons, fits, renderTask, fingerprint, type Task, type Seen } from '../../web/lib/pilot.js';
 
+const terraTrial = new URLSearchParams(globalThis.location?.search).get('grammar') === 'terra';
+export const grammarModel = terraTrial ? 'GPT-6.1 Terra' : 'DeepSeek';
 export interface ApiInfo { model: string; tokens: number | null; ms: number }
 export interface Review {
   api?: ApiInfo;
@@ -160,7 +162,7 @@ export async function request(body: Record<string, unknown>, signal: AbortSignal
       method: 'POST',
       credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(terraTrial ? { ...body, trial: 'terra' } : body),
       signal: AbortSignal.any([signal, AbortSignal.timeout(body.scope === 'set' ? 106000 : 71000)]),
     });
     if (!res.ok) {
@@ -173,9 +175,9 @@ export async function request(body: Record<string, unknown>, signal: AbortSignal
       } else {
         const messages: Record<string, string> = {
           busy: 'Сервер занят. Попробуйте через несколько секунд.',
-          timeout: 'DeepSeek не успел ответить.',
-          incomplete: 'DeepSeek вернул незаконченный ответ.',
-          format: 'Не удалось подтвердить результат DeepSeek.',
+          timeout: grammarModel + ' не успел ответить.',
+          incomplete: grammarModel + ' вернул незаконченный ответ.',
+          format: 'Не удалось подтвердить результат ' + grammarModel + '.',
           unconfigured: 'Ключ AnyWAI не настроен.',
           refresh: 'Обновите страницу.',
           unavailable: 'AnyWAI не ответил на запрос.',
@@ -184,9 +186,14 @@ export async function request(body: Record<string, unknown>, signal: AbortSignal
       }
       throw Error('unavailable');
     }
-    return await res.json();
+    const result = await res.json();
+    if (terraTrial && result?.api?.model !== 'gpt-6.1-terra') {
+      message = 'Пробный режим Terra пока недоступен. ' + kept;
+      throw Error('trial unavailable');
+    }
+    return result;
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'TimeoutError') throw Error('DeepSeek не успел ответить. ' + kept);
+    if (error instanceof DOMException && error.name === 'TimeoutError') throw Error(grammarModel + ' не успел ответить. ' + kept);
     throw Error(message);
   }
 }
@@ -202,6 +209,6 @@ export async function regenerate(s: Session, lesson: string, slots: number[], si
   signal.throwIfAborted();
   const next = batch?.api?.model && Array.isArray(batch.rows) && Array.isArray(batch.topics)
     ? replace(s, lesson, slots, batch) : null;
-  if (!next) throw Error('DeepSeek не дал достаточно разных заданий. Задания и ответы сохранены.');
+  if (!next) throw Error(grammarModel + ' не дал достаточно разных заданий. Задания и ответы сохранены.');
   return {next, api: batch.api};
 }

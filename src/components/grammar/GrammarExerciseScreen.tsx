@@ -17,6 +17,7 @@ import {
 import type { UITheme } from '../../types';
 import type { GrammarLecture, GrammarExercise, GrammarExerciseType } from '../../types/grammar';
 import { grammarAnswersMatch, grammarService } from '../../services/grammarService';
+import { grammarModel } from '../../services/pilotPractice';
 import { generateBatch, type Scope } from '../../services/grammarBatch';
 import { THEMES } from '../../styles/themes';
 
@@ -121,7 +122,7 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
         setLogs(previous => ({ ...previous, [key]: scope === 'block' ? [] : previous[key].slice(0, position) }));
         setTabStates(previous => ({ ...previous, [type]: { ...emptyTabState(), currentIndex: scope === 'item' ? position : 0 } }));
       }
-      setModelLabel('DeepSeek · ' + (api.ms / 1000).toFixed(1) + ' с' + (api.tokens ? ' · ' + api.tokens + ' токенов API' : ''));
+      setModelLabel(grammarModel + ' · ' + (api.ms / 1000).toFixed(1) + ' с' + (api.tokens ? ' · ' + api.tokens + ' токенов API' : ''));
       setGenerationSuccess('Готово · ' + items.length + ' из ' + items.length);
       successTimerRef.current = window.setTimeout(() => setGenerationSuccess(null), 4000);
     } catch (error) {
@@ -357,10 +358,10 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
           {currentExercise && (
             <label className="relative text-sm font-medium inline-flex items-center gap-2 rounded-lg px-2 py-2 focus-within:ring-2">
               <Sparkles size={14} /> {isGenerating ? 'Генерация…' : 'Обновить ▾'}
-              <select aria-label="Обновить через DeepSeek" value="" disabled={isGenerating}
+              <select aria-label={'Обновить через ' + grammarModel} value="" disabled={isGenerating}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                 onChange={event => refresh(event.target.value as Scope)}>
-                <option value="" disabled>Сгенерировать через DeepSeek</option>
+                <option value="" disabled>Сгенерировать через {grammarModel}</option>
                 <option value="item">Это задание</option>
                 <option value="block">Блок · 7 заданий</option>
                 <option value="set">Весь комплект · 21 задание</option>
@@ -640,7 +641,7 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
                 <Sparkles className="w-7 h-7 text-purple-400 animate-spin" />
               </div>
               <div>
-                <div className={`text-lg font-black ${theme.textPrimary}`}>DeepSeek готовит задания</div>
+                <div className={`text-lg font-black ${theme.textPrimary}`}>{grammarModel} готовит задания</div>
                 <p className={`text-sm mt-1 ${theme.textSecondary}`}>
                   Дождитесь ответа AnyWAI.
                 </p>

@@ -6,6 +6,7 @@ import { THEMES } from '../../styles/themes';
 import { grammarService } from '../../services/grammarService';
 import { blocks, matchAnswer } from '../../../web/lib/pilot.js';
 import {
+  grammarModel,
   readSession,
   persist,
   regenerate,
@@ -82,7 +83,7 @@ function LessonPractice(props: Props) {
       <section className={'tw-panel tw-reading ' + theme.cardBg + ' ' + theme.cardBorder + ' ' + theme.textPrimary}>
         <h1 className="text-xl font-bold">{props.lecture.title}</h1>
         {error ? <p role="alert">{error}</p> : (
-          <p role="status">DeepSeek готовит восемь блоков и мини-текст · {seconds} с</p>
+          <p role="status">{grammarModel} готовит восемь блоков и мини-текст · {seconds} с</p>
         )}
         <div className="flex flex-wrap gap-2">
           <button className="tw-button" onClick={props.onBackToLecture}><ArrowLeft size={15} /> К лекции</button>
@@ -93,7 +94,7 @@ function LessonPractice(props: Props) {
   );
 }
 function receipt(action: string, api?: ApiInfo) {
-  return api ? action + ' · DeepSeek через AnyWAI · ' + (api.ms / 1000).toFixed(1) + ' с' +
+  return api ? action + ' · ' + grammarModel + ' через AnyWAI · ' + (api.ms / 1000).toFixed(1) + ' с' +
     (api.tokens ? ' · ' + api.tokens + ' токенов API' : '') : '';
 }
 function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial, api }: Props & { initial: Session; api?: ApiInfo }) {
@@ -400,7 +401,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
           {(writing || free) && !answered && (
             <p className="text-xs">
               Для проверки {writing ? 'текста' : 'другого варианта ответа'} отправим условие и ответ
-              в DeepSeek через AnyWAI. Не указывайте личные данные.
+              в {grammarModel} через AnyWAI. Не указывайте личные данные.
             </p>
           )}
           {answered && (
@@ -426,16 +427,16 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
             </div>
           )}
           {error && <p role="alert">{error}</p>}
-          <div role="status" className="text-xs empty:hidden">{busy ? pending + ' · DeepSeek · ' + elapsed + ' с' : notice}</div>
+          <div role="status" className="text-xs empty:hidden">{busy ? pending + ' · ' + grammarModel + ' · ' + elapsed + ' с' : notice}</div>
           <div className="flex flex-wrap gap-2 justify-between">
             <label className="tw-button tw-renew">
               <RefreshCw size={14} /> Обновить <ChevronDown size={14} />
-              <select aria-label="Обновить через DeepSeek" disabled={busy} value=""
+              <select aria-label={'Обновить через ' + grammarModel} disabled={busy} value=""
                 onChange={ev => {
                   const value = ev.target.value;
                   if (value) renew(value === 'set' ? range(0, 49) : value === 'block' ? slots : [index]);
                 }}>
-                <option value="" disabled>Сгенерировать через DeepSeek</option>
+                <option value="" disabled>Сгенерировать через {grammarModel}</option>
                 <option value="item">{writing ? 'Тему мини-текста' : 'Это задание'}</option>
                 {!writing && <option value="block">Блок · 6 заданий</option>}
                 <option value="set">Весь комплект · 49 заданий</option>

@@ -310,8 +310,8 @@ async function reviewAudit() {
     globalThis.fetch = async (url, opts) => {
       const body = JSON.parse(opts.body);
       sent.push({ url, opts, body });
-      const result = sent.length === 1 ? reply(...ok, sample(good, 'are')) : { rows: [['in the park', 'в парке']] };
-      return Response.json({ usage: {total_tokens: 127}, choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(result) } }] });
+      const result = !JSON.parse(body.messages[1].content).recent ? reply(...ok, sample(good, 'are')) : { rows: [['in the park', 'в парке']] };
+      return Response.json({ model: body.model, usage: {total_tokens: 127, prompt_tokens: 99, completion_tokens: 28}, choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(result) } }] });
     };
     const liveReview = await request(handler, { ...disclosed, model: 'other', user: 'private-id' });
     assert.equal(liveReview.body.correct, true);
@@ -330,6 +330,19 @@ async function reviewAudit() {
     }
     assert.equal(JSON.parse(sent[0].body.messages[1].content).answer, fixed);
     assert.ok(!sent[1].opts.body.includes(fixed));
+    const trial = await request(handler, {...disclosed, trial:'terra'});
+    assert.equal(trial.body.api.model, 'gpt-6.1-terra');
+    assert.equal(trial.body.api.confirmed, true);
+    assert.equal(trial.body.api.output, 28);
+    assert.equal(trial.body.correct, true);
+    const generated = await request(handler, {lesson:lessons[0],slot:0,action:'generate',scope:'item',trial:'terra'});
+    assert.equal(generated.code,200);
+    assert.equal(sent.length,4);
+    for(const {body} of sent.slice(2)) {
+      assert.equal(body.model, 'gpt-6.1-terra');
+      assert.equal(body.reasoning_effort,'none');
+      assert.ok(!('thinking' in body) && !('enable_thinking' in body));
+    }
     let quotaCalls = 0;
     globalThis.fetch = async () => {
       quotaCalls++;

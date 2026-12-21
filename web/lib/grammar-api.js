@@ -49,6 +49,7 @@ const targets = [
   ['this', 'these', 'that', 'those'],
 ];
 export const model = 'deepseek-v4.1-flash-1214';
+const terra = 'gpt-6.1-terra';
 const timeoutMs = 65000;
 
 async function complete(url, key, body, signal) {
@@ -69,23 +70,29 @@ async function complete(url, key, body, signal) {
     if (response.status >= 500) throw Error('upstream');
     throw Error('rejected');
   }
-  const {choices, usage} = await response.json();
+  const {choices, usage, model: reported} = await response.json();
   const choice = choices?.[0];
   if (!choice?.message?.content?.trim() || choice.finish_reason === 'length') throw Error('incomplete');
   const result = JSON.parse(choice.message.content.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''));
   if (!result || typeof result !== 'object') throw Error('schema');
-  return {result, tokens: Number.isSafeInteger(usage?.total_tokens) && usage.total_tokens > 0 ? usage.total_tokens : null};
+  const count = n => Number.isSafeInteger(n) && n >= 0 ? n : null;
+  return {result, stats: {
+    tokens: count(usage?.total_tokens), input: count(usage?.prompt_tokens),
+    output: count(usage?.completion_tokens), confirmed: reported === body.model,
+  }};
 }
 
-export async function anywai(system, data, signal = AbortSignal.timeout(timeoutMs)) {
+export async function anywai(system, data, signal = AbortSignal.timeout(timeoutMs), useTerra = false) {
   const generate = !!data.recent;
   const full = data.scope === 'set';
-  const {result, tokens} = await complete('https://api.anywai.ru/v1/chat/completions', process.env.ANYWAI_API_KEY, {
-    model,
-    max_tokens: full ? 6500 : 3900,
+  const {result, stats} = await complete('https://api.anywai.ru/v1/chat/completions', process.env.ANYWAI_API_KEY, {
+    model: useTerra ? terra : model,
     reasoning_effort: 'none',
-    enable_thinking: false,
-    thinking: { type: 'disabled' },
+    ...(useTerra ? {max_completion_tokens: full ? 6500 : 3900} : {
+      max_tokens: full ? 6500 : 3900,
+      enable_thinking: false,
+      thinking: { type: 'disabled' },
+    }),
     response_format: { type: 'json_object' },
     messages: [
       { role: 'system', content: system },
@@ -99,7 +106,7 @@ export async function anywai(system, data, signal = AbortSignal.timeout(timeoutM
     ];
     result.other ??= '';
   }
-  return {result, tokens};
+  return {result, stats};
 }
 
 function instruction(i, slot, scope) {
@@ -356,6 +363,7 @@ export function grammarRoute(provider = anywai) {
       return res.status(409).json({ error: 'refresh' });
     if (provider === anywai && !process.env.ANYWAI_API_KEY?.trim())
       return res.status(503).json({ error: 'unconfigured' });
+    const useTerra = req.body?.trial === 'terra';
     const now = Date.now();
     const generate = action === 'generate';
     if (generate) {
@@ -378,12 +386,13 @@ export function grammarRoute(provider = anywai) {
       const system = standard ? practiceInstruction(scope) : generate ? instruction(i, slot, scope) : slot === 48 ? writingPrompt : shortPrompt;
       const data = standard ? { scope, topic: topics[lesson], recent } : generate ? { scope, recent } : { ...meta, task, answer, categories };
       const signal = AbortSignal.timeout(generate && scope === 'set' ? 100000 : timeoutMs);
-      const response = await provider(system, data, signal);
+      const response = await provider(system, data, signal, useTerra);
       const result = provider === anywai ? response.result : response;
       const checked = standard ? practiceBatch(result, scope) : generate ? batch(i, slot, scope, result) : verifyReview(lesson, slot, answer, result);
       if (provider === anywai) {
-        res.set('X-Grammar-Model', model);
-        checked.api = { model, tokens: response.tokens, ms: Date.now() - now };
+        const selected = useTerra ? terra : model;
+        res.set('X-Grammar-Model', selected);
+        checked.api = { model: selected, ...response.stats, ms: Date.now() - now };
       }
       return res.json(checked);
     } catch (e) {

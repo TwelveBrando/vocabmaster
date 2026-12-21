@@ -1,5 +1,5 @@
 import type { GrammarExercise, GrammarExerciseType } from '../types/grammar';
-import { request, type ApiInfo } from './pilotPractice';
+import { grammarModel, request, type ApiInfo } from './pilotPractice';
 import { grammarAnswersMatch } from './grammarService';
 
 function shuffle(values: string[]) {
@@ -53,7 +53,7 @@ export async function generateBatch(lesson: string, scope: Scope, type: GrammarE
   const used = new Set(recent);
   const items: GrammarExercise[] = [];
   const count = scope === 'set' ? 21 : scope === 'block' ? 7 : 1;
-  if (!response?.api?.model || !Array.isArray(response.rows)) throw Error('Нет подтверждения от DeepSeek.');
+  if (!response?.api?.model || !Array.isArray(response.rows)) throw Error('Нет подтверждения от ' + grammarModel + '.');
   for (const row of response.rows) {
     const id = normalize(row[0]);
     const options = row.slice(1, 4);
@@ -63,7 +63,7 @@ export async function generateBatch(lesson: string, scope: Scope, type: GrammarE
     items.push(exercise(row, kind, id));
     if (items.length === count) break;
   }
-  if (items.length !== count) throw Error('DeepSeek не дал достаточно разных заданий. Попробуйте ещё раз.');
+  if (items.length !== count) throw Error(grammarModel + ' не дал достаточно разных заданий. Попробуйте ещё раз.');
   const history = [...items.map(x => x.id), ...recent].slice(0, 60);
   memory.set(lesson, history);
   try { localStorage.setItem(key, JSON.stringify(history)); } catch { /* use memory */ }
