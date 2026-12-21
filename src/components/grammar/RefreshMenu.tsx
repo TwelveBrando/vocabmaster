@@ -1,13 +1,13 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, FileText, Layers, RefreshCw, SquareStack } from 'lucide-react';
-import type { Scope } from '../../services/grammarBatch';
+type Scope = 'item' | 'block' | 'set';
 import './RefreshMenu.css';
 
 interface Props {
   light: boolean;
   disabled: boolean;
-  total: 21 | 49;
+  total: 49;
   writing?: boolean;
   onSelect: (scope: Scope) => void;
 }
@@ -111,11 +111,11 @@ export function RefreshMenu({ light, disabled, total, writing, onSelect }: Props
           </button>
           {!writing && (
             <button type="button" role="menuitem" tabIndex={-1} onClick={() => choose('block')}>
-              <Layers size={17} />Текущий блок <span>{total === 49 ? 6 : 7} заданий</span>
+              <Layers size={17} />Текущий блок <span>6 заданий</span>
             </button>
           )}
           <button type="button" role="menuitem" tabIndex={-1} onClick={() => choose('set')}>
-            <SquareStack size={17} />Весь комплект <span>{total === 49 ? '49 заданий' : '21 задание'}</span>
+            <SquareStack size={17} />Весь комплект <span>{total} заданий</span>
           </button>
         </div>,
         document.body,

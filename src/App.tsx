@@ -1,5 +1,4 @@
 import { PilotPractice } from './components/grammar/PilotPractice';
-import { lessons } from '../web/lib/pilot.js';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Lenis from 'lenis';
 import { Header } from './components/Header';
@@ -11,7 +10,6 @@ import { ResultScreen } from './components/ResultScreen';
 import { SettingsModal } from './components/SettingsModal';
 import LiquidMetalHero from './components/ui/liquid-metal-hero';
 import { LiquidMetal, liquidMetalPresets } from '@paper-design/shaders-react';
-import { GrammarExerciseScreen } from './components/grammar/GrammarExerciseScreen';
 import { GrammarHubScreen } from './components/grammar/GrammarHubScreen';
 import { GrammarLectureScreen } from './components/grammar/GrammarLectureScreen';
 import { AuthModal } from './components/AuthModal';
@@ -402,7 +400,6 @@ export function App() {
     }
   };
 
-  const PracticeScreen = currentGrammarLecture && lessons.includes(currentGrammarLecture.id) ? PilotPractice : GrammarExerciseScreen;
   const isGrammarActive = appState === 'grammar_hub' || appState === 'grammar_lecture' || appState === 'grammar_exercise';
 
   if (isWelcomeScreenOpen) {
@@ -513,6 +510,7 @@ export function App() {
 
         {appState === 'grammar_lecture' && currentGrammarLecture && (
           <GrammarLectureScreen
+            key={currentGrammarLecture.id}
             currentTheme={currentTheme}
             lecture={currentGrammarLecture}
             onBackToHub={() => setAppState('grammar_hub')}
@@ -522,7 +520,7 @@ export function App() {
         )}
 
         {appState === 'grammar_exercise' && currentGrammarLecture && (
-          <PracticeScreen
+          <PilotPractice
             key={currentGrammarLecture.id}
             currentTheme={currentTheme}
             lecture={currentGrammarLecture}

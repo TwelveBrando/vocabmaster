@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { GRAMMAR_A1_TOPICS } from '../src/data/grammarA1Data';
-import { generateBatch } from '../src/services/grammarBatch';
 import { GrammarService } from '../src/services/grammarService';
-import { grammarRoute } from '../web/lib/grammar-api.js';
+import { grammarRoute, verifyReview } from '../web/lib/grammar-api.js';
+import { units } from '../web/lib/course.js';
+import { matchAnswer } from '../web/lib/pilot.js';
+import { readSession, regenerate, persist, resetEntries, overview } from '../src/services/pilotPractice';
 
 const values = new Map<string,string>();
 Object.assign(globalThis, {localStorage:{
@@ -10,49 +11,117 @@ Object.assign(globalThis, {localStorage:{
   removeItem:(k:string) => values.delete(k),
   setItem:(k:string,v:string) => values.set(k,v),
 }});
-const lessons = GRAMMAR_A1_TOPICS.slice(1).flatMap(topic => topic.subtopics.map(subtopic => subtopic.lectureId));
+const service = new GrammarService();
+const topics = service.getA1Topics();
+const lessons = topics.slice(1).flatMap(topic => topic.subtopics.map(subtopic => subtopic.lectureId));
+assert.deepEqual(lessons.sort(), Object.keys(units).sort());
+assert.equal(topics.length, 9);
+for (const topic of topics) for (const sub of topic.subtopics) {
+  const lecture = service.getLectureBySubtopicId(sub.id)!;
+  assert.equal(sub.lectureId, lecture.id);
+  assert.equal(lecture.topicId, topic.id);
+  assert.equal(sub.readTimeMinutes, lecture.readTimeMinutes);
+  assert.equal(sub.exercisesCount, 48);
+  assert.ok(lecture.contentSections.length >= 2);
+  assert.equal(lecture.contentSections.at(-1)?.examples?.length, 2);
+}
+
 let calls = 0;
 let duplicate = false;
+function fixture(block:number, i:number) {
+  const tag = 'Park ' + calls + ' ' + block + ' ' + (duplicate ? 0 : i);
+  return [
+    'She ___ in '+tag+'.|works|work|working|Каждый день|С she добавляем s.',
+    'He ___ in '+tag+'.|runs|Поставьте run в нужную форму.|После he нужен глагол с s.',
+    'She walks in '+tag+'.|Начните с подлежащего.|После she у глагола есть s.',
+    'She jump in '+tag+'.|She jumps in '+tag+'.|После she нужна форма jumps.',
+    'They sing in '+tag+'.|She sings in '+tag+'.|Замените they на she.|У sings есть окончание s.',
+    'Она играет в '+tag+'.|She plays in '+tag+'.|После she у глагола есть s.',
+    'Where does he eat near '+tag+'?|He eats near '+tag+'.|Он ест рядом с парком.|У eats есть окончание s.',
+    'Опишите его прогулку в '+tag+'.|He walks in '+tag+'.|После he нужен глагол с s.',
+    'Вы обсуждаете с друзьями прогулку в '+tag+'.',
+  ][block];
+}
 globalThis.fetch = async (_, opts) => {
   const payload = JSON.parse(String(opts?.body));
-  const handler = grammarRoute(async () => {
+  assert.equal(payload.action, 'generate');
+  assert.ok(!String(opts?.body).includes('secret draft'));
+  const handler = grammarRoute(async (system:string) => {
     calls++;
-    const rows = Array.from({length:24}, (_,i) =>
-      'My ' + String.fromCharCode(97 + (duplicate ? 0 : i)) + String.fromCharCode(97 + calls % 26) + ' friend ___ here.|is|are|am|Укажите форму');
-    return {rows};
+    assert.ok(system.includes(units[payload.lesson].topic));
+    const groups = payload.scope === 'set' ? Array.from({length:9},(_,i)=>i) : [Math.floor(payload.slot / 6)];
+    for (const b of groups) assert.ok(system.includes('b' + b + ' ('));
+    return Object.fromEntries(groups.map(b => ['b'+b, Array.from({length:b===8?2:8},(_,i)=>fixture(b,i))]));
   });
   let response:Response | undefined;
+  let status = 200;
   await handler({body:payload}, {
-    status(code:number) {throw Error(String(code))}, set(){},
-    json(body:object){response = Response.json({...body, api:{model:'gpt-6.1-terra',ms:3,tokens:5}})}
+    status(code:number) { status=code;return this; }, set(){},
+    json(body:object){response = Response.json({...body, api:{model:'gpt-6.1-terra',ms:3,tokens:5}}, {status})}
   });
   return response!;
 };
 const signal = new AbortController().signal;
-for(const lesson of lessons) {
+const all = Array.from({length:49}, (_,i)=>i);
+for (const lesson of lessons) {
   const before = calls;
-  const {items} = await generateBatch(lesson, 'set', 'multiple_choice', signal);
-  assert.equal(items.length,21);
-  assert.equal(new Set(items.map(item=>item.id)).size,21);
-  for(const item of items) {
-    if(item.type === 'fill_blank') assert.equal(item.options, undefined);
-    else assert.ok(item.options?.includes(item.correctAnswer));
+  const start = readSession(lesson);
+  const writing = (await regenerate(start,lesson,[48],signal)).next;
+  assert.equal(writing.tasks.filter(Boolean).length,1);
+  assert.equal(writing.index,48);
+  assert.equal(resetEntries(writing,false).index,48);
+  for (const target of units[lesson].targets) assert.ok(writing.tasks[48]!.prompt.includes(target));
+  writing.entries[48].text='secret draft';
+  assert.ok(persist(lesson,writing));
+  let session = readSession(lesson);
+  assert.equal(session.entries[48].text,'secret draft');
+  for(let b=7;b>=0;b--){
+    const slots = all.slice(b*6,b*6+6);
+    session = (await regenerate(session,lesson,slots,signal)).next;
+    assert.equal(session.index,b*6);
+    assert.ok(persist(lesson,session));
+    session = readSession(lesson);
+    assert.equal(session.entries[48].text,'secret draft');
+    for (const n of slots) {
+      const t=session.tasks[n]!;
+      assert.equal(t.slot,n);
+      assert.ok(matchAnswer(t,t.answer));
+      assert.ok(!matchAnswer(t,'incorrect'));
+      if (b===0) assert.equal(t.options.filter(s=>matchAnswer(t,s)).length,1);
+      if (b===2) assert.ok(!matchAnswer(t,t.options.join(' ')));
+    }
   }
-  const block = await generateBatch(lesson, 'block','fill_blank',signal,items.map(x=>x.id));
-  assert.equal(block.items.length,7);
-  assert.ok(block.items.every(item=>item.type==='fill_blank'));
-  const one = await generateBatch(lesson,'item','find_mistake',signal);
-  assert.equal(one.items.length,1);
-  assert.equal(one.items[0].type,'find_mistake');
-  assert.equal(calls,before+3);
+  assert.equal(new Set(session.tasks.map(t=>t!.scene)).size,49);
+  assert.equal(overview(lesson)?.done,0);
+  session.entries[1]={text:'correct',correct:true};
+  const item=(await regenerate(session,lesson,[0],signal)).next;
+  assert.notEqual(item.tasks[0]!.scene, session.tasks[0]!.scene);
+  assert.equal(item.entries[1].correct,true);
+  assert.equal(item.entries[48].text,'secret draft');
+  const whole=(await regenerate(item,lesson,all,signal)).next;
+  assert.equal(whole.tasks.filter(Boolean).length,49);
+  assert.equal(whole.entries[48].text,'');
+  assert.ok(whole.tasks.every(t=>!item.tasks.some(old=>old?.scene===t?.scene)));
+  assert.equal(calls,before+11);
+  const targets=units[lesson].targets;
+  const answer='I play tennis. She swims here. We walk home. I like sports.';
+  const marked={onTopic:true,feedback:'Проверьте текст.',other:'',evidence:[]};
+  const empty=verifyReview(lesson,48,answer,marked);
+  assert.deepEqual(empty.missing,targets);
+  assert.equal(empty.correct,false);
+  assert.throws(()=>verifyReview(lesson,48,answer,{...marked,evidence:[{category:targets[0],quote:'Invented words',valid:true,reason:'Верно.',correction:''}]}));
 }
-duplicate = true;
-await assert.rejects(generateBatch(lessons[0],'set','multiple_choice',signal));
-const service = new GrammarService();
+const labels=units.lecture_a1_2_1.targets;
+const correct=verifyReview('lecture_a1_2_1',48,'I play tennis. She swims here. We walk home. I like sports.', {
+  onTopic:true, feedback:'Всё верно.',other:'',
+  evidence:['I play tennis','She swims here'].map((quote,i)=>({category:labels[i],quote,valid:true,reason:'Верно.',correction:''})),
+});
+assert.equal(correct.correct,true);
+assert.equal(correct.found,2);
+duplicate=true;
+await assert.rejects(regenerate(readSession(lessons[0]),lessons[0],all,signal));
 const score = service.recordExerciseScore('local-score', 7, 6, 5, 21).passedExercises['local-score'];
 assert.equal(score.totalScore, 18);
 assert.equal(score.maxPossible, 21);
 assert.equal(service.recordExerciseScore('old-score', 5, 5, 5, 15).passedExercises['old-score'].maxPossible, 15);
-assert.ok(service.getA1Topics().slice(1).every(topic => topic.subtopics.every(subtopic => subtopic.exercisesCount === 21)));
-assert.ok(service.getA1Topics()[0].subtopics.every(subtopic => subtopic.exercisesCount === 48));
-console.log('Terra grammar mock passed', lessons.length, 'lessons');
+console.log('Terra course tests passed', lessons.length, 'expanded lessons, 9 formats, restore and regenerate');

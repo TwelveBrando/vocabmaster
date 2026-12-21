@@ -56,39 +56,49 @@ export function PilotPractice(props: Props) {
 function LessonPractice(props: Props) {
   const lesson = props.lecture.id;
   const [start, ready] = useState(() => readSession(lesson));
-  const [attempt, retry] = useState(0);
+  const [selection, select] = useState<number[] | null>(() => start.tasks.length && !start.source ? range(0, 49) : null);
   const [error, warn] = useState('');
   const [api, setApi] = useState<ApiInfo>();
   const [seconds, tick] = useState(0);
   const theme = THEMES[props.currentTheme] || THEMES.cyber_oasis;
   useEffect(() => {
-    if (start.source === 'anywai') return;
+    if (!selection || start.source === 'anywai') return;
     const c = new AbortController();
     const clock = setInterval(() => tick(n => n + 1), 1000);
     // Defer the paid call until after React's StrictMode mount probe.
     const timer = setTimeout(() => {
-      regenerate(start, lesson, range(0, 49), c.signal).then(result => {
+      regenerate(start, lesson, selection, c.signal).then(result => {
         if (c.signal.aborted) return;
         setApi(result.api);
         ready(result.next);
       }).catch(err => {
         clearInterval(clock);
-        if (!c.signal.aborted) warn(err.message);
+        if (!c.signal.aborted) { warn(err.message); select(null); }
       });
     }, 0);
     return () => { clearTimeout(timer); clearInterval(clock); c.abort(); };
-  }, [start, lesson, attempt]);
+  }, [start, lesson, selection]);
   if (start.source === 'anywai') return <Practice {...props} initial={start} api={api} />;
   return (
     <div className={'tw-practice px-4 ' + (theme.isLight ? 'tw-light' : '')}>
       <section className={'tw-panel tw-reading ' + theme.cardBg + ' ' + theme.cardBorder + ' ' + theme.textPrimary}>
         <h1 className="text-xl font-bold">{props.lecture.title}</h1>
-        {error ? <p role="alert">{error}</p> : (
-          <p role="status">{grammarModel} готовит восемь блоков и мини-текст · {seconds} с</p>
-        )}
+        <p>С чего начнём? Каждый блок можно открыть отдельно. Задания и ответы сохраняются в этом браузере.</p>
+        <div className="tw-grid">
+          {blocks.map((name, j) => (
+            <button type="button" className="tw-button" key={name} disabled={!!selection}
+              onClick={() => { tick(0); warn(''); select(range(j * 6, j === 8 ? 1 : 6)); }}>
+              <span>{name}</span><small>{j === 8 ? '✎' : '6'}</small>
+            </button>
+          ))}
+        </div>
+        {selection && <p role="status">{grammarModel} · {selection.length === 49 ? 'Весь комплект' : blocks[selection[0] / 6]} · {seconds} с</p>}
+        {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <button className="tw-button" onClick={props.onBackToLecture}><ArrowLeft size={15} /> К лекции</button>
-          {error && <button className="tw-button" onClick={() => { tick(0); warn(''); retry(n => n + 1); }}>Попробовать ещё раз</button>}
+          <button className="tw-button" disabled={!!selection} onClick={() => { tick(0); warn(''); select(range(0,49)); }}>
+            Создать весь комплект
+          </button>
         </div>
       </section>
     </div>
@@ -104,7 +114,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
   const [s, set] = useState(initial);
   const [error, warn] = useState(''),
     [pending, loading] = useState(''),
-    [notice, report] = useState(() => receipt('Комплект готов', api)),
+    [notice, report] = useState(() => receipt('Задания готовы', api)),
     [elapsed, tick] = useState(0),
     [storage, stored] = useState(true);
   const active = useRef<AbortController | null>(null);
@@ -115,7 +125,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
   const index = s.index,
     b = Math.floor(index / 6),
     writing = index === 48,
-    t = s.tasks[index],
+    t = s.tasks[index]!,
     e = s.entries[index];
   const answered = e.correct !== undefined,
     short = s.entries.slice(0, 48);
@@ -146,6 +156,19 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
     [],
   );
   function navigate(n: number) {
+    if (busy) return;
+    if (!s.tasks[n]) {
+      const group = Math.floor(n / 6);
+      void run('Готовим блок «' + blocks[group] + '»', async signal => {
+        const {next, api} = await regenerate(s, lesson, range(group * 6, group === 8 ? 1 : 6), signal);
+        if (!signal.aborted) {
+          set(next);
+          showResult('Задания готовы', api);
+          requestAnimationFrame(() => document.querySelector('.tw-question')?.scrollIntoView({block:'start'}));
+        }
+      });
+      return;
+    }
     active.current?.abort();
     active.current = null;
     loading('');
@@ -294,6 +317,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
               </button>
             ))}
           </nav>
+          {pending.startsWith('Готовим блок') && <p role="status" className="text-sm">{pending} · {elapsed} с</p>}
           {!storage && (
             <p role="alert">Браузер не сохраняет данные. Не закрывайте страницу до окончания занятия.</p>
           )}
@@ -428,7 +452,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
             </div>
           )}
           {error && <p role="alert">{error}</p>}
-          <div role="status" className="text-xs empty:hidden">{busy ? pending + ' · ' + grammarModel + ' · ' + elapsed + ' с' : notice}</div>
+          {!pending.startsWith('Готовим блок') && <div role="status" className="text-xs empty:hidden">{busy ? pending + ' · ' + grammarModel + ' · ' + elapsed + ' с' : notice}</div>}
           <div className="flex flex-wrap gap-2 justify-between">
             <RefreshMenu
               light={!!theme.isLight}
@@ -448,7 +472,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
               </button>
             ) : !writing && next !== undefined ? (
               <button disabled={busy} className={primary} onClick={() => navigate(next)}>
-                Дальше
+                {s.tasks[next] ? 'Дальше' : 'Создать следующий блок'}
                 <ChevronRight size={16} />
               </button>
             ) : null}

@@ -91,7 +91,7 @@ export const GrammarHubScreen: React.FC<GrammarHubScreenProps> = ({
                 Уровень A1 • Elementary
               </span>
               <span className={`text-xs font-bold ${theme.textMuted}`}>
-                8 тем • 25 лекций
+                {topics.length} тем • {totalSubtopics} лекций
               </span>
             </div>
 
@@ -229,7 +229,7 @@ export const GrammarHubScreen: React.FC<GrammarHubScreenProps> = ({
                   {topic.subtopics.map((subtopic: GrammarSubtopic, sIdx: number) => {
                     const isCompleted = progress.completedSubtopics.includes(subtopic.id);
                     const exerciseStats = progress.passedExercises[subtopic.id];
-                    const pilot = subtopic.exercisesCount===48 ? overview(subtopic.lectureId) : undefined;
+                    const pilot = overview(subtopic.lectureId);
 
                     return (
                       <div
@@ -270,19 +270,19 @@ export const GrammarHubScreen: React.FC<GrammarHubScreenProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-3 sm:self-center shrink-0 ml-8 sm:ml-0">
+                        <div className="flex flex-wrap items-center gap-3 sm:self-center sm:max-w-[42%] ml-8 sm:ml-0">
                           <span className={`text-[11px] font-medium flex items-center gap-1 text-slate-400`}>
                             <Clock className="w-3 h-3" />
                             {subtopic.readTimeMinutes} мин
                           </span>
 
-                          {subtopic.exercisesCount===48 && <span className="text-xs font-bold">
+                          <span className="text-xs font-bold">
                             {pilot?.done||0}/48 · мини-текст {pilot?.writing?(pilot.writing.correct?'✓':'↻'):''}
                             {pilot?.last && ' · Итог '+pilot.last.score+'/48'}
-                          </span>}
+                          </span>
                           {exerciseStats && (
                             <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                              Тест: {exerciseStats.totalScore}/{exerciseStats.maxPossible}
+                              Ранее · {exerciseStats.totalScore}/{exerciseStats.maxPossible}
                             </span>
                           )}
 

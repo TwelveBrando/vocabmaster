@@ -1,3 +1,4 @@
+import { contrasts } from '../data/grammar/contrasts';
 import { lessons } from '../../web/lib/pilot.js';
 import { GRAMMAR_A1_TOPICS, GRAMMAR_A1_LECTURES } from '../data/grammarA1Data';
 import type {
@@ -45,7 +46,6 @@ type FetchErrorBody = {
 };
 
 const EMPTY_HISTORY: GenerationHistory = { byLecture: {}, global: [] };
-const EXPANDED_LECTURE_MINUTES = 4;
 // These are grammatical glue words, not vocabulary supplied to the model. They
 // are excluded only when auditing repeated *content* words in AI output.
 const FUNCTION_WORDS = new Set([
@@ -56,57 +56,13 @@ const FUNCTION_WORDS = new Set([
   'after', 'before', 'over', 'under', 'near', 'where', 'when', 'what', 'who', 'why', 'how',
 ]);
 
-function resolvedExerciseSentence(exercise: GrammarExercise): string | null {
-  if (exercise.type === 'find_mistake') {
-    const [wrong, correct] = exercise.correctAnswer.split(/\s*(?:→|->)\s*/);
-    return wrong && correct ? exercise.question.replace(wrong, correct) : null;
-  }
-  return exercise.question.includes('______')
-    ? exercise.question.replace('______', exercise.correctAnswer)
-    : exercise.question;
-}
-
-/**
- * Every A1 lesson shares the same deeper finishing block. It turns the existing
- * assessed examples into explained, correct sentences, so the learner sees the
- * rule in context before opening the exercise sets.
- */
 function enrichLecture(lecture: GrammarLecture): GrammarLecture {
-  const sourceExercises = [
-    ...lecture.exercises.multipleChoice.slice(0, 2),
-    ...lecture.exercises.fillBlank.slice(0, 2),
-  ];
-  const examples = sourceExercises
-    .map((exercise) => {
-      const english = resolvedExerciseSentence(exercise);
-      return english ? {
-        english,
-        russian: `Разбор: ${exercise.explanation}`,
-        note: exercise.hint,
-      } : null;
-    })
-    .filter((example): example is { english: string; russian: string; note: string } => example !== null);
-
+  const section = contrasts[lecture.id];
+  if (!section) return lecture;
   return {
     ...lecture,
-    readTimeMinutes: lecture.readTimeMinutes + EXPANDED_LECTURE_MINUTES,
-    contentSections: [
-      ...lecture.contentSections,
-      {
-        title: 'Практика в контексте: разбираем четыре примера',
-        paragraphs: [
-          'Недостаточно просто выучить формулу: сначала прочитайте каждое предложение целиком, определите подлежащее и только затем назовите правило. Такой порядок помогает перестать переводить фразу слово за словом.',
-          'Сверьте своё решение с разбором под примером. Если ответ оказался неверным, проговорите исправленный вариант вслух и составьте ещё один похожий пример о себе. Это превращает правило из таблицы в навык.',
-          'Мини-проверка перед упражнениями: могу ли я объяснить, почему здесь именно эта форма, и могу ли я заменить подлежащее так, чтобы форма изменилась правильно? Если да — переходите к тесту.',
-        ],
-        examples,
-        callout: {
-          type: 'note',
-          title: 'Как работать с примерами',
-          text: 'Закройте строку «Разбор», ответьте самостоятельно, а затем проверьте себя. Ошибка здесь — полезная подсказка, а не потерянный балл.',
-        },
-      },
-    ],
+    readTimeMinutes: lecture.readTimeMinutes + 1,
+    contentSections: [...lecture.contentSections, section],
   };
 }
 
@@ -268,8 +224,8 @@ export class GrammarService {
       ...topic,
       subtopics: topic.subtopics.map((subtopic) => ({
         ...subtopic,
-        exercisesCount: lessons.includes(subtopic.lectureId) ? 48 : 21,
-        readTimeMinutes: subtopic.readTimeMinutes + EXPANDED_LECTURE_MINUTES,
+        exercisesCount: 48,
+        readTimeMinutes: GRAMMAR_A1_LECTURES[subtopic.lectureId].readTimeMinutes + 1,
       })),
     }));
   }

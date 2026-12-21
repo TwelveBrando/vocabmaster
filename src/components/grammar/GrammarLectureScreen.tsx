@@ -1,4 +1,3 @@
-import { lessons } from '../../../web/lib/pilot.js';
 import React from 'react';
 import { 
   ArrowLeft, 
@@ -26,7 +25,7 @@ export const GrammarLectureScreen: React.FC<GrammarLectureScreenProps> = ({
   onNavigateToLecture,
   onStartExercises,
 }) => {
-  const pilot = lessons.includes(lecture.id);
+  const practice = React.useRef<HTMLElement>(null);
   const theme = THEMES[currentTheme] || THEMES.cyber_oasis;
 
   // Audio pronunciation for English examples
@@ -41,7 +40,10 @@ export const GrammarLectureScreen: React.FC<GrammarLectureScreenProps> = ({
   };
 
   const currentTopicInfo = grammarService.findTopicBySubtopicId(lecture.subtopicId);
-  const nextSubtopic = currentTopicInfo?.topic.subtopics[currentTopicInfo.subtopicIndex + 1];
+  const course = grammarService.getA1Topics().flatMap(topic => topic.subtopics);
+  const position = course.findIndex(item => item.id === lecture.subtopicId);
+  const nextSubtopic = course[position + 1];
+  const previousSubtopic = course[position - 1];
 
   return (
     <div className="w-full max-w-4xl mx-auto px-4 sm:px-10 py-6 flex flex-col gap-8 h-full flex-1 min-h-0 overflow-y-auto select-text relative z-10 pb-20 font-sans">
@@ -87,15 +89,33 @@ export const GrammarLectureScreen: React.FC<GrammarLectureScreenProps> = ({
           <p className={`text-base sm:text-lg font-medium mt-1 leading-relaxed opacity-90 ${theme.textSecondary}`}>
             {lecture.subtitle}
           </p>
+          <nav aria-label="Навигация по лекции" className={`flex flex-wrap items-start justify-between gap-3 mt-3 text-sm font-bold ${theme.textPrimary}`}>
+            <details className="min-w-0 flex-1">
+              <summary className="cursor-pointer">В этой лекции</summary>
+              <ol className="mt-3 grid gap-2 font-medium">
+                {lecture.contentSections.map((section, index) => (
+                  <li key={index}>
+                    <button className="cursor-pointer text-left hover:underline" onClick={() =>
+                      document.getElementById('lecture-section-' + index)?.scrollIntoView({block:'start'})}>
+                      {section.title || 'Раздел ' + (index + 1)}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </details>
+            <button type="button" className="cursor-pointer hover:underline" onClick={() => practice.current?.scrollIntoView({block:'center'})}>
+              К практике ↓
+            </button>
+          </nav>
         </header>
 
         {/* Book Sections / In-Depth Content */}
         <div className="flex flex-col gap-8 text-sm sm:text-base leading-relaxed font-normal">
           {lecture.contentSections && lecture.contentSections.map((sec, sIdx) => (
-            <section key={sIdx} className="flex flex-col gap-4">
+            <section key={sIdx} id={'lecture-section-' + sIdx} className="flex flex-col gap-4 scroll-mt-5 min-w-0">
               {sec.title && (
                 <h2 className={`text-lg sm:text-xl font-black tracking-tight mt-2 flex items-center gap-2.5 ${theme.textPrimary}`}>
-                  <span className={`w-2.5 h-2.5 rounded-full ${theme.isLight ? 'bg-cyan-600' : 'bg-cyan-400'}`} />
+                  <span className={`w-2.5 h-2.5 shrink-0 rounded-full ${theme.isLight ? 'bg-cyan-600' : 'bg-cyan-400'}`} />
                   {sec.title}
                 </h2>
               )}
@@ -129,7 +149,7 @@ export const GrammarLectureScreen: React.FC<GrammarLectureScreenProps> = ({
 
               {/* Data / Paradigm Table */}
               {sec.table && (
-                <div className="overflow-x-auto my-2">
+                <div className="overflow-x-auto my-2" tabIndex={0} role="region" aria-label={sec.title || "Таблица"}>
                   <table className="w-full text-left text-xs sm:text-sm border-collapse rounded-xl overflow-hidden border border-slate-300/60 dark:border-white/15">
                     <thead>
                       <tr className={theme.isLight ? 'bg-black/[0.04] border-b border-slate-300' : 'bg-white/[0.08] border-b border-white/10'}>
@@ -197,10 +217,10 @@ export const GrammarLectureScreen: React.FC<GrammarLectureScreenProps> = ({
           ))}
         </div>
 
-        <section className={`p-5 rounded-2xl border ${theme.cardBorder} ${theme.cardBg} flex flex-col gap-3`}>
+        <section ref={practice} className={`p-5 rounded-2xl border ${theme.cardBorder} ${theme.cardBg} flex flex-col gap-3`}>
           <h2 className={`text-lg font-black ${theme.textPrimary}`}>Закрепите материал</h2>
-          <p className={`text-sm ${theme.textSecondary}`}>{pilot?'Восемь блоков по шесть заданий и отдельный мини-текст. Начните с любого блока.':'Три упражнения по семь заданий: выбор ответа, ввод формы и исправление ошибки. После прохождения можно собрать новый набор.'}</p>
-          <button type="button" onClick={onStartExercises} className={`px-5 py-3 rounded-xl font-bold cursor-pointer ${theme.primaryButton}`}>Перейти к упражнениям · {pilot?'48 + мини-текст':'21 задание'}</button>
+          <p className={`text-sm ${theme.textSecondary}`}>Восемь блоков по шесть заданий и отдельный мини-текст. Начните с любого блока. Незавершённое занятие сохранится в этом браузере.</p>
+          <button type="button" onClick={onStartExercises} className={`px-5 py-3 rounded-xl font-bold cursor-pointer ${theme.primaryButton}`}>Перейти к упражнениям · 48 + мини-текст</button>
         </section>
 
         {/* Lecture Footer & Exercises Trigger */}
@@ -215,7 +235,13 @@ export const GrammarLectureScreen: React.FC<GrammarLectureScreenProps> = ({
             ← Вернуться к списку тем
           </button>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+            {previousSubtopic && (
+              <button type="button" onClick={() => onNavigateToLecture(previousSubtopic.id)}
+                className={`text-xs font-bold cursor-pointer hover:underline ${theme.textSecondary}`}>
+                ← Предыдущая
+              </button>
+            )}
             {nextSubtopic && (
               <button
                 type="button"
@@ -224,7 +250,7 @@ export const GrammarLectureScreen: React.FC<GrammarLectureScreenProps> = ({
                   theme.isLight ? 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300' : 'bg-white/5 hover:bg-white/10 text-slate-200 border-white/15'
                 }`}
               >
-                <span>След. лекция</span>
+                <span>Дальше · {nextSubtopic.title.split(" ").at(0)}</span>
                 <ChevronRight className="w-4 h-4" />
               </button>
             )}

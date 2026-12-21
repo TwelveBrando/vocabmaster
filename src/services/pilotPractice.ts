@@ -23,7 +23,7 @@ export interface Entry {
 }
 export interface Session {
   source?: 'anywai';
-  tasks: Task[];
+  tasks: (Task | null)[];
   entries: Entry[];
   history: Seen[];
   index: number;
@@ -34,6 +34,7 @@ export interface Session {
 }
 const blank = (): Entry => ({ text: '' });
 const key = (lesson: string) => 'tw_practice_v1_' + lesson;
+const available = (task: Task | null): task is Task => !!task;
 const summary = ({ scene, words, slot, fingerprint }: Task) => ({ scene, words, slot, fingerprint });
 export function readSession(lesson: string): Session {
   try {
@@ -43,7 +44,10 @@ export function readSession(lesson: string): Session {
     if (
       saved?.tasks?.length === 49 &&
       saved.entries?.length === 49 &&
-      saved.tasks.every((t: Task, i: number) => t.lesson === lesson && t.slot === i)
+      Number.isInteger(saved.index) && saved.tasks[saved.index] &&
+      saved.tasks.every((t: Task | null, i: number) => t === null ?
+        saved.source === 'anywai' && !saved.entries[i]?.text && saved.entries[i]?.correct === undefined :
+        t.lesson === lesson && t.slot === i)
     )
       return saved.source === 'anywai' ? saved : {
         ...saved,
@@ -86,12 +90,12 @@ export function overview(lesson: string) {
     /* private storage */
   }
 }
-interface Batch { rows: string[][]; topics: string[][]; api: ApiInfo }
+interface Batch { groups?: Record<number, Task[]>; rows: string[][]; topics: string[][]; api: ApiInfo }
 function replace(s: Session, lesson: string, slots: number[], batch: Batch): Session | null {
   const migrating = !s.source && s.tasks.length > 0;
-  const avoid = [...s.history, ...s.tasks.map(summary)];
-  const tasks = s.tasks.slice(),
-    entries = s.entries.slice(),
+  const avoid = [...s.history, ...s.tasks.filter(available).map(summary)];
+  const tasks = Array.from({length: 49}, (_, i) => s.tasks[i] ?? null),
+    entries = Array.from({length: 49}, (_, i) => s.entries[i] ?? blank()),
     positions = s.positions.slice();
 
   const chosen: Seen[] = [];
@@ -100,7 +104,13 @@ function replace(s: Session, lesson: string, slots: number[], batch: Batch): Ses
   const order = slots.slice().sort((a,b) => Number(translation(b)) - Number(translation(a)));
   for (const slot of order) {
     let next: Task | null = null;
-    {
+    if (batch.groups) {
+      const group = Math.floor(slot / 6);
+      const pool = batch.groups[group] || [];
+      const i = pool.findIndex(t => t.lesson === lesson && t.slot === group * 6 &&
+        !avoid.some(p => p.scene === t.scene || p.fingerprint === t.fingerprint));
+      if (i !== -1) next = { ...pool.splice(i, 1)[0], slot };
+    } else {
       const pool = slot === 48 ? batch.topics : batch.rows;
       for (let k = 0; k < pool.length; k++) {
         if (translation(slot) && !pool[k][1]) continue;
@@ -120,12 +130,12 @@ function replace(s: Session, lesson: string, slots: number[], batch: Batch): Ses
     avoid.push(record);
   }
   if (migrating) {
-    for (const task of s.tasks) {
+    for (const task of s.tasks.filter(available)) {
       tasks[task.slot] = task;
       entries[task.slot] = s.entries[task.slot];
     }
   }
-  const index = migrating ? s.index : slots[0];
+  const index = migrating && tasks[s.index] ? s.index : slots[0];
   positions[Math.floor(index / 6)] = index % 6;
   if (slots.length === 49 && !migrating) positions.fill(0);
   return {
@@ -140,7 +150,7 @@ function replace(s: Session, lesson: string, slots: number[], batch: Batch): Ses
   };
 }
 export function resetEntries(s: Session, mistakes: boolean) {
-  const index = mistakes ? s.entries.findIndex((e, i) => i < 48 && e.correct === false) : 0;
+  const index = mistakes ? s.entries.findIndex((e, i) => i < 48 && e.correct === false) : s.tasks.findIndex(available);
   const positions = Array(9).fill(0);
   positions[Math.floor(index / 6)] = index % 6;
   return {
@@ -155,7 +165,7 @@ const endpoint = (import.meta.env?.VITE_API_URL || '/api').replace(/\/$/, '') + 
 
 export async function request(body: Record<string, unknown>, signal: AbortSignal) {
   const generating = body.action === 'generate';
-  const kept = generating ? 'Задания и ответы сохранены.' : 'Ответ остался в поле ввода.';
+  const kept = generating && !(body.recent as string[] | undefined)?.length ? 'Попробуйте ещё раз.' : generating ? 'Задания и ответы сохранены.' : 'Ответ остался в поле ввода.';
   let message = 'Не удалось связаться с сервисом. ' + kept;
   try {
     const res = await fetch(endpoint, {
@@ -201,13 +211,13 @@ export async function request(body: Record<string, unknown>, signal: AbortSignal
 // Send only scene keywords. Answers and drafts never enter generation prompts.
 export async function regenerate(s: Session, lesson: string, slots: number[], signal: AbortSignal) {
   const scope = slots.length === 49 ? 'set' : slots.length === 6 ? 'block' : 'item';
-  const recent = [...new Set([...s.tasks, ...s.history.slice().reverse()]
+  const recent = [...new Set([...s.tasks.filter(available), ...s.history.slice().reverse()]
     .filter(t => scope === 'set' || (t.slot === 48) === (slots[0] === 48))
-    .map(t => (t.slot === 48 ? t.scene : t.words.join(' ') || t.scene).slice(0, 60)))]
+    .map(t => (t.slot === 48 || !lessons.includes(lesson) ? t.scene : t.words.join(' ') || t.scene).slice(0, t.slot === 48 ? 38 : 60)))]
     .slice(0, 120);
   const batch: Batch = await request({ action: 'generate', scope, lesson, slot: slots[0], recent }, signal);
   signal.throwIfAborted();
-  const next = batch?.api?.model && Array.isArray(batch.rows) && Array.isArray(batch.topics)
+  const next = batch?.api?.model && (batch.groups || (Array.isArray(batch.rows) && Array.isArray(batch.topics)))
     ? replace(s, lesson, slots, batch) : null;
   if (!next) throw Error(grammarModel + ' не дал достаточно разных заданий. Задания и ответы сохранены.');
   return {next, api: batch.api};

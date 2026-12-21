@@ -1,4 +1,5 @@
 import type { GrammarTopic, GrammarLecture } from '../types/grammar';
+import { topic9, topic9Lectures } from './grammar/topic9';
 import { topic1Lectures } from './grammar/topic1';
 import { topic2Lectures } from './grammar/topic2';
 import { topic3Lectures } from './grammar/topic3';
@@ -25,7 +26,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '1.1. Утверждения: am / is / are и сокращения',
         description: 'Фундамент предложения: почему в английском нельзя пропускать глагол «быть», парадигма форм и разговорные сокращения.',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_1_1',
       },
       {
@@ -33,7 +34,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '1.2. Отрицания (isn\'t / aren\'t) и вопросы (Is he? / Are you?)',
         description: 'Сильный глагол To Be в отрицаниях и вопросительных структурах без помощи do/does.',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_1_2',
       },
       {
@@ -41,7 +42,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '1.3. Указательные местоимения: This, That, These, Those',
         description: 'Ориентация в пространстве и времени: единственное и множественное число близких и далёких объектов.',
         readTimeMinutes: 4,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_1_3',
       },
     ],
@@ -61,7 +62,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '2.1. Утверждения и окончание -s/-es для He/She/It',
         description: 'Когда используется Present Simple, правила орфографии окончания -s/-es/-ies и произношение.',
         readTimeMinutes: 6,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_2_1',
       },
       {
@@ -69,7 +70,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '2.2. Отрицания и вопросы: помощники Do и Does',
         description: 'Вспомогательные глаголы do/does, don\'t/doesn\'t и правило возврата смыслового глагола в инфинитив.',
         readTimeMinutes: 6,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_2_2',
       },
       {
@@ -77,7 +78,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '2.3. Наречия частотности (Always, Often, Never)',
         description: 'Слова-маркеры регулярности и их строгое фиксированное место в предложении.',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_2_3',
       },
     ],
@@ -97,7 +98,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '3.1. Исчисляемые и неисчисляемые существительные',
         description: 'Категория вещества и абстракции: почему нельзя посчитать деньги и советы.',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_3_1',
       },
       {
@@ -105,7 +106,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '3.2. Множественное число: правила и топ исключений',
         description: 'Окончания -s, -es, -ies, -ves и исторические корневые чередования (men, children, teeth).',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_3_2',
       },
       {
@@ -113,7 +114,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '3.3. Артикли: A / An vs The vs Нулевой артикль',
         description: 'Логика неопределенности (one of many) против определенности (that specific one).',
         readTimeMinutes: 6,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_3_3',
       },
     ],
@@ -133,7 +134,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '4.1. Личные и объектные местоимения (I vs Me, He vs Him)',
         description: 'Субъект против объекта действия и местоимения после предлогов.',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_4_1',
       },
       {
@@ -141,7 +142,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '4.2. Притяжательные формы: My vs Mine, Your vs Yours',
         description: 'Зависимые определители против самостоятельных местоимений в конце предложения.',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_4_2',
       },
       {
@@ -149,7 +150,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '4.3. Апостроф принадлежности (\'s)',
         description: 'Притяжательный падеж одушевленных существительных в единственном и множественном числе.',
         readTimeMinutes: 4,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_4_3',
       },
     ],
@@ -169,7 +170,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '5.1. Предлоги времени: Пирамида In / On / At',
         description: 'Иерархия временных интервалов: от веков и месяцев (IN) к дням (ON) и часам (AT).',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_5_1',
       },
       {
@@ -177,7 +178,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '5.2. Предлоги места и пространства (In, On, At)',
         description: '3D-объемы, 2D-поверхности и точечные локации.',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_5_2',
       },
       {
@@ -185,7 +186,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '5.3. Исключения и устойчивые сочетания предлогов',
         description: 'At night, on foot, by bus, at home — идиоматические стандарты речи.',
         readTimeMinutes: 4,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_5_3',
       },
     ],
@@ -205,7 +206,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '6.1. There is / There are: утверждения, отрицания и вопросы',
         description: 'Логика вводного There, порядок слов и согласование с первым существительным.',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_6_1',
       },
       {
@@ -213,7 +214,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '6.2. Some, Any, No: правила употребления',
         description: 'Утвердительные контексты, вопросы, вежливые просьбы и отрицания.',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_6_2',
       },
       {
@@ -221,7 +222,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '6.3. Much, Many, A lot of, A few, A little',
         description: 'Выражение малого и большого количества для исчисляемых и неисчисляемых имен.',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_6_3',
       },
     ],
@@ -241,7 +242,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '7.1. Can / Can\'t: умения, возможности и вежливые просьбы',
         description: 'Грамматические свойства модального глагола Can и его употребление.',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_7_1',
       },
       {
@@ -249,7 +250,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '7.2. Must / Mustn\'t: строгий долг и категорический запрет',
         description: 'Императивное долженствование и правила безопасности.',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_7_2',
       },
       {
@@ -257,7 +258,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '7.3. Must vs Have to: личный выбор против внешних обстоятельств',
         description: 'Внутреннее моральное убеждение (Must) против внешнего предписания (Have to).',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_7_3',
       },
     ],
@@ -277,7 +278,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '8.1. Глагол To Be в прошедшем времени: Was и Were',
         description: 'Парадигма Was/Were в утверждениях, отрицаниях и вопросительных формах.',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_8_1',
       },
       {
@@ -285,7 +286,7 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '8.2. Правильные глаголы (-ed) и базовые неправильные глаголы',
         description: 'Орфография окончания -ed, фонетические законы чтения и фундаментальные неправильные глаголы.',
         readTimeMinutes: 6,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_8_2',
       },
       {
@@ -293,19 +294,20 @@ export const GRAMMAR_A1_TOPICS: GrammarTopic[] = [
         title: '8.3. Отрицания и вопросы с помощником Did',
         description: 'Вспомогательный Did и закон возвращения смыслового глагола в инфинитивную форму.',
         readTimeMinutes: 5,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_8_3',
       },
       {
         id: 'a1_8_4_irregular_verbs_reference',
-        title: '8.4. Полная таблица неправильных глаголов',
+        title: '8.4. Справочник неправильных глаголов',
         description: 'Справочник V1, V2 и V3: более 170 основных неправильных глаголов с переводом.',
         readTimeMinutes: 18,
-        exercisesCount: 15,
+        exercisesCount: 48,
         lectureId: 'lecture_a1_8_4',
       },
     ],
   },
+  topic9,
 ];
 
 export const GRAMMAR_A1_LECTURES: Record<string, GrammarLecture> = {
@@ -318,4 +320,5 @@ export const GRAMMAR_A1_LECTURES: Record<string, GrammarLecture> = {
   ...topic7Lectures,
   ...topic8Lectures,
   ...irregularVerbsLecture,
+  ...topic9Lectures,
 };

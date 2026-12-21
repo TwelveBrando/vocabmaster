@@ -53,6 +53,13 @@ const expand = (s) =>
     .replace(/\b(is|are)n't\b/g, '$1 not');
 export function matchAnswer(t, text) {
   if (!t.answer) return false;
+  if (t.answer === '—') return ['-', '–', '—', 'нет артикля'].includes(norm(text));
+  if (!lessons.includes(t.lesson)) {
+    const standard = s => expand(s)
+      .replace(/\b(do|does|did|was|were|must)n't\b/g, "$1 not")
+      .replace(/\b(can't|cannot)\b/g, 'can not');
+    return standard(text) === standard(t.answer);
+  }
   if (t.skill.startsWith('reply') && /^(yes|no),? (i'm|(she|he|it)'s|(we|they|you)'re)$/i.test(norm(text)))
     return false;
   if (t.strict || t.slot < 6) return norm(text) === norm(t.answer);
