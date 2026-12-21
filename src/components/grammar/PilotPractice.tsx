@@ -66,6 +66,7 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
     short = s.entries.slice(0, 48);
   const done = short.filter((x) => x.correct !== undefined).length,
     score = short.filter((x) => x.correct).length;
+  const panel = `tw-panel tw-reading ${theme.cardBg} ${theme.cardBorder} ${theme.textPrimary}`;
   const button = 'tw-button',
     primary = button + ' ' + theme.primaryButton;
   const slots = range(b * 6, writing ? 1 : 6);
@@ -201,7 +202,7 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
             Оглавление A1
           </button>
         </div>
-        <div className="tw-panel">
+        <div className={panel}>
           <div className="flex flex-wrap justify-between items-center gap-2">
             <h1 className="text-xl font-extrabold">{lecture.title}</h1>
             <span className="text-sm font-bold">
@@ -237,7 +238,7 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
             <p role="alert">Браузер не сохраняет данные. Не закрывайте страницу до окончания занятия.</p>
           )}
         </div>
-        <section className="tw-panel tw-question" aria-label={blocks[b]}>
+        <section className={`${panel} tw-question`} aria-label={blocks[b]}>
           <div className="flex flex-wrap gap-2 justify-between items-center">
             <h2 className="font-bold text-lg">
               {b + 1}. {blocks[b]}
@@ -393,7 +394,7 @@ export function PilotPractice({ lecture, currentTheme, onBackToLecture, onBackTo
             ) : null}
           </div>
         </section>
-        <section className="tw-panel">
+        <section className={panel}>
           <h2 className="font-bold">
             {done === 48 ? 'Результат' : 'Прогресс'} · {score}/48 баллов
           </h2>

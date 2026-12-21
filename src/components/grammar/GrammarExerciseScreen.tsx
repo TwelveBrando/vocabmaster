@@ -249,8 +249,8 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
 
   if (isCompleted) {
     return (
-      <div className="w-full max-w-2xl mx-auto px-4 sm:px-8 py-8 flex flex-col gap-6 h-full flex-1 min-h-0 overflow-y-auto select-none animate-fadeIn relative z-10 justify-center font-sans">
-        <div className={`${theme.cardBg} ${theme.cardBorder} rounded-3xl p-7 sm:p-9 flex flex-col items-center text-center gap-5 shadow-2xl backdrop-blur-2xl transition-all relative overflow-hidden border`}>
+      <div className="w-full max-w-2xl mx-auto px-4 sm:px-8 py-8 flex flex-col gap-6 h-full flex-1 min-h-0 overflow-y-auto select-none relative z-10 justify-center font-sans">
+        <div className={`tw-reading ${theme.cardBg} ${theme.cardBorder} rounded-3xl p-7 sm:p-9 flex flex-col items-center text-center gap-5 shadow-2xl transition-all relative overflow-hidden border`}>
           <div className={`w-20 h-20 rounded-3xl flex items-center justify-center shadow-xl ${
             finalScorePercent >= 60
               ? theme.isLight ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-amber-950/60 text-amber-400 border border-amber-800/40'
@@ -336,7 +336,7 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
   }
 
   return (
-    <div className="w-full max-w-3xl mx-auto px-4 sm:px-8 py-5 flex flex-col gap-6 h-full flex-1 min-h-0 overflow-y-auto select-none animate-fadeIn relative z-10 font-sans">
+    <div className="w-full max-w-3xl mx-auto px-4 sm:px-8 py-5 flex flex-col gap-6 h-full flex-1 min-h-0 overflow-y-auto select-none relative z-10 font-sans">
       {/* Top Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
@@ -407,9 +407,7 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
       )}
 
       {/* 3 Exercise Type Selector Tabs */}
-      <div className={`p-1.5 rounded-2xl border flex items-center gap-1.5 backdrop-blur-xl ${
-        theme.isLight ? 'bg-slate-100/90 border-slate-200/80' : 'bg-white/[0.04] border-white/[0.08]'
-      }`}>
+      <div className={`tw-reading p-1.5 rounded-2xl border flex items-center gap-1.5 ${theme.cardBg} ${theme.cardBorder}`}>
         <button
           type="button"
           disabled={isGenerating || !exerciseSets[exerciseKeys['multiple_choice']].length}
@@ -458,7 +456,7 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
 
       {/* Active Question Card */}
       {currentExercise ? (
-        <div className={`${theme.cardBg} ${theme.cardBorder} rounded-3xl p-6 sm:p-8 flex flex-col gap-5 shadow-lg backdrop-blur-2xl transition-all border`}>
+        <div className={`tw-reading ${theme.cardBg} ${theme.cardBorder} rounded-3xl p-6 sm:p-8 flex flex-col gap-5 shadow-lg transition-all border`}>
           {/* Card Meta & Hint */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -654,7 +652,7 @@ export const GrammarExerciseScreen: React.FC<GrammarExerciseScreenProps> = ({
           </div>
         </div>
       ) : (
-        <div className={`${theme.cardBg} ${theme.cardBorder} rounded-3xl p-8 sm:p-12 text-center border shadow-lg flex flex-col items-center gap-4`}>
+        <div className={`tw-reading ${theme.cardBg} ${theme.cardBorder} rounded-3xl p-8 sm:p-12 text-center border shadow-lg flex flex-col items-center gap-4`}>
           {isGenerating ? (
             <>
               <div className="w-14 h-14 rounded-2xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center">

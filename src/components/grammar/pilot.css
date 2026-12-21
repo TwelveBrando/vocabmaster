@@ -8,15 +8,11 @@
   display: grid;
   gap: 14px;
   padding-bottom: max(6rem, env(safe-area-inset-bottom));
-  color: #f5f7fb;
-  --paper: rgba(21, 24, 34, 0.97);
   --line: #ffffff2e;
   --accent: #f4f4f5;
   --inverse: #16171e;
 }
 .tw-practice.tw-light {
-  color: #192334;
-  --paper: rgba(255, 255, 255, 0.97);
   --line: #19233430;
   --accent: #1c293f;
   --inverse: white;
@@ -26,11 +22,8 @@
   min-width: 0;
   gap: 16px;
   grid-template-columns: minmax(0, 1fr);
-  background: var(--paper);
-  border: 1px solid var(--line);
   border-radius: 24px;
   padding: clamp(16px, 3vw, 26px);
-  box-shadow: 0 12px 35px #0001;
   overflow-wrap: anywhere;
 }
 .tw-grid {
@@ -111,7 +104,7 @@
   /* Keep the theme's glass tint. Blur the moving scene only, never the text. */
   --reading-blur: 72px;
 }
-article.tw-reading {
+.vocabmaster-scroll-content .tw-reading {
   -webkit-backdrop-filter: blur(var(--reading-blur)) !important;
   backdrop-filter: blur(var(--reading-blur)) !important;
 }
