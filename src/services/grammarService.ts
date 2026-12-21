@@ -1,3 +1,4 @@
+import { lessons } from '../../web/lib/pilot.js';
 import { GRAMMAR_A1_TOPICS, GRAMMAR_A1_LECTURES } from '../data/grammarA1Data';
 import type {
   GrammarTopic,
@@ -267,7 +268,7 @@ export class GrammarService {
       ...topic,
       subtopics: topic.subtopics.map((subtopic) => ({
         ...subtopic,
-        exercisesCount: 21,
+        exercisesCount: lessons.includes(subtopic.lectureId) ? 48 : 21,
         readTimeMinutes: subtopic.readTimeMinutes + EXPANDED_LECTURE_MINUTES,
       })),
     }));
@@ -349,6 +350,7 @@ export class GrammarService {
     settings?: AISettings,
     options: GenerationOptions = {},
   ): Promise<GeneratedExerciseSets> {
+    if (lessons.includes(lecture.id)) throw new Error('Для этой лекции используется новая практика.');
     const provider = settings?.provider || 'gemini';
     const apiKey = this.getProviderKey(provider, settings);
     const localCustomEndpoint = provider === 'custom'

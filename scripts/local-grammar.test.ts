@@ -12,7 +12,7 @@ Object.assign(globalThis, { localStorage: {
 globalThis.fetch = async () => { throw new Error('Local practice must never call the network'); };
 let seed = 981273;
 const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
-const lessons = GRAMMAR_A1_TOPICS.flatMap(topic => topic.subtopics.map(subtopic => subtopic.lectureId));
+const lessons = GRAMMAR_A1_TOPICS.slice(1).flatMap(topic => topic.subtopics.map(subtopic => subtopic.lectureId));
 let questionCount = 0;
 let poolCount = 0;
 for (const lectureId of lessons) {
@@ -73,6 +73,7 @@ const score = service.recordExerciseScore('local-score', 7, 6, 5, 21).passedExer
 assert.equal(score.totalScore, 18);
 assert.equal(score.maxPossible, 21);
 assert.equal(service.recordExerciseScore('old-score', 5, 5, 5, 15).passedExercises['old-score'].maxPossible, 15);
-assert.ok(service.getA1Topics().every(topic => topic.subtopics.every(subtopic => subtopic.exercisesCount === 21)));
+assert.ok(service.getA1Topics().slice(1).every(topic => topic.subtopics.every(subtopic => subtopic.exercisesCount === 21)));
+assert.ok(service.getA1Topics()[0].subtopics.every(subtopic => subtopic.exercisesCount === 48));
 assert.throws(() => generateLocalGrammarExercises('missing-lecture'), /недостаточно/);
 console.log(`Local grammar passed: ${lessons.length} lectures, ${poolCount} authored variants, ${questionCount} generated questions, per-exercise regeneration, history, unavailable storage, scores, no network.`);

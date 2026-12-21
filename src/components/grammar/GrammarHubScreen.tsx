@@ -1,3 +1,4 @@
+import { overview } from '../../services/pilotPractice';
 import React, { useState } from 'react';
 import { 
   BookOpen, 
@@ -228,6 +229,7 @@ export const GrammarHubScreen: React.FC<GrammarHubScreenProps> = ({
                   {topic.subtopics.map((subtopic: GrammarSubtopic, sIdx: number) => {
                     const isCompleted = progress.completedSubtopics.includes(subtopic.id);
                     const exerciseStats = progress.passedExercises[subtopic.id];
+                    const pilot = subtopic.exercisesCount===48 ? overview(subtopic.lectureId) : undefined;
 
                     return (
                       <div
@@ -274,6 +276,10 @@ export const GrammarHubScreen: React.FC<GrammarHubScreenProps> = ({
                             {subtopic.readTimeMinutes} мин
                           </span>
 
+                          {subtopic.exercisesCount===48 && <span className="text-xs font-bold">
+                            {pilot?.done||0}/48 · мини-текст {pilot?.writing?(pilot.writing.correct?'✓':'↻'):''}
+                            {pilot?.last && ' · Итог '+pilot.last.score+'/48'}
+                          </span>}
                           {exerciseStats && (
                             <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                               Тест: {exerciseStats.totalScore}/{exerciseStats.maxPossible}

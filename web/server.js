@@ -1,3 +1,4 @@
+import { grammarRoute } from './lib/grammar-api.js';
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import cors from 'cors';
@@ -12,6 +13,7 @@ const app = express();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false });
 const origins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').split(',').map(value => value.trim());
 app.use(cors({ origin: origins, methods: ['GET', 'POST', 'PUT', 'DELETE'], allowedHeaders: ['Content-Type', 'Authorization'] }));
+app.post('/api/grammar', express.json({ limit: '12kb' }), grammarRoute());
 app.use(express.json({ limit: '1mb' }));
 
 const userView = (row) => ({ id: row.id, email: row.email, createdAt: row.created_at });
@@ -108,6 +110,7 @@ app.get('/api/test-history', authenticate, async (req, res, next) => {
 });
 
 app.use((error, _req, res, _next) => {
+  if (_req.path === '/api/grammar') return res.status(400).json({error:'invalid'});
   console.error(error);
   res.status(500).json({ error: 'Внутренняя ошибка сервера.' });
 });

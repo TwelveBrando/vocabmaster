@@ -20,7 +20,8 @@ app.whenReady().then(async () => {
     await delay(700);
     await click('Начать тренировку');
     await click('Грамматика');
-    // The first topic is expanded by default.
+    await run(`[...document.querySelectorAll('h2')].find(x=>x.textContent.includes('Present Simple')).click()`);
+    await delay(350);
     await click('Читать');
     await click('Перейти к упражнениям · 21 задание');
     await delay(200);

@@ -1,0 +1,146 @@
+.tw-scroll {
+  scroll-padding: 6rem 0 10rem;
+  overscroll-behavior: contain;
+}
+.tw-practice {
+  max-width: 54rem;
+  margin: auto;
+  display: grid;
+  gap: 14px;
+  padding-bottom: max(6rem, env(safe-area-inset-bottom));
+  color: #f5f7fb;
+  --paper: rgba(21, 24, 34, 0.97);
+  --line: #ffffff2e;
+  --accent: #f4f4f5;
+  --inverse: #16171e;
+}
+.tw-practice.tw-light {
+  color: #192334;
+  --paper: rgba(255, 255, 255, 0.97);
+  --line: #19233430;
+  --accent: #1c293f;
+  --inverse: white;
+}
+.tw-panel {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: clamp(16px, 3vw, 26px);
+  box-shadow: 0 12px 35px #0001;
+  overflow-wrap: anywhere;
+}
+.tw-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+.tw-practice .tw-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  min-height: 42px;
+}
+.tw-practice .tw-button:hover:not(:disabled) {
+  border-color: currentColor;
+}
+.tw-grid .tw-button {
+  justify-content: space-between;
+  font-size: 13px;
+  text-align: left;
+}
+.tw-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.tw-practice [aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--inverse);
+  opacity: 1;
+}
+.tw-practice :is(textarea, input) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  font-size: 16px;
+  user-select: text;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  scroll-margin-block: 100px;
+  resize: vertical;
+}
+.tw-practice :focus-visible {
+  outline: 2px solid #649cfc;
+  outline-offset: 2px;
+}
+.tw-practice summary {
+  cursor: pointer;
+}
+.tw-practice p {
+  user-select: text;
+}
+@media (max-width: 670px) {
+  .tw-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tw-grid .tw-button {
+    padding: 7px;
+    font-size: 12px;
+  }
+  .tw-panel {
+    gap: 12px;
+  }
+  .tw-scroll:focus-within {
+    padding-bottom: 32dvh;
+  }
+}
+.tw-reading {
+  background-color: #171923;
+  color: #f6f7fb;
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+}
+.tw-reading.tw-light {
+  background-color: #fff;
+  color: #152033;
+}
+.tw-reading :is(h1, h2, h3, p, td, li) {
+  color: inherit !important;
+  opacity: 1 !important;
+}
+@supports ((backdrop-filter: blur(24px)) or (-webkit-backdrop-filter: blur(24px))) {
+  @media (min-width: 701px) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .tw-reading {
+      -webkit-backdrop-filter: blur(24px);
+      backdrop-filter: blur(24px);
+      background-color: rgba(22, 24, 34, 0.95);
+    }
+    .tw-reading.tw-light {
+      background-color: rgba(255, 255, 255, 0.96);
+    }
+  }
+}
+
+/* A filter on an ancestor creates a separate backdrop root. */
+.vocabmaster-scroll-content:has(.tw-reading) {
+  animation: none !important;
+  filter: none !important;
+}
+.tw-reading header > div > span:last-child {
+  white-space: nowrap;
+  color: inherit;
+}
+.tw-reading header > div {
+  flex-wrap: wrap;
+}

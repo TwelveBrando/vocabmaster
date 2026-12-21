@@ -115,23 +115,6 @@ export function buildPracticePool(lectureId: string): PracticeItem[] {
     const n = lesson === '4_1' ? ['Maya', 'Nina', 'Sofia', 'Eva', 'Zoe', 'Anna'][i % 6] : names[i % names.length];
     if (['4_2', '4_3'].includes(lesson) && i >= 32) return;
     switch (lesson) {
-      case '1_1':
-        add(`The ${one} ___ ${place}.`, 'is', ['are', 'am', 'be'], 'Вставьте полную форму to be.', 'singular', 'С подлежащим в единственном числе употребляется is.', one);
-        add(`The ${many} ___ ${place}.`, 'are', ['is', 'am', 'be'], 'Вставьте полную форму to be.', 'plural', 'С подлежащим во множественном числе употребляется are.', one);
-        add(`I ___ looking for ${article} ${one}.`, 'am', ['is', 'are', 'be'], 'Вставьте полную форму to be.', 'first-person', 'После I используется am.', one);
-        add(`We___ looking for the ${many}.`, "'re", ["'s", "'m", "'ve"], 'Впишите сокращение are с апострофом.', 'contraction', 'We are сокращается до we’re.', one);
-        break;
-      case '1_2':
-        add(`___ the ${one} ${place}?`, 'Is', ['Are', 'Am', 'Does'], 'Вставьте to be для вопроса.', 'question-singular', 'В вопросе is ставится перед подлежащим в единственном числе.', one);
-        add(`___ the ${many} ${place}?`, 'Are', ['Is', 'Am', 'Do'], 'Вставьте to be для вопроса.', 'question-plural', 'В вопросе are ставится перед подлежащим во множественном числе.', one);
-        add(`The ${one} ___ ${place}.`, "isn't", ["aren't", "don't", "doesn't"], 'Сделайте отрицание: используйте сокращённую форму to be.', 'negative', 'Отрицание is — is not или isn’t.', one);
-        add(`The ${many} ___ ${place}.`, "aren't", ["isn't", "doesn't", "don't"], 'Сделайте отрицание: используйте сокращённую форму to be.', 'negative-plural', 'Отрицание are — are not или aren’t.', one);
-        break;
-      case '1_3':
-        for (const [subject, verb, noun, distance] of [['This', 'is', one, 'здесь, рядом'], ['That', 'is', one, 'там, вдали'], ['These', 'are', many, 'здесь, рядом'], ['Those', 'are', many, 'там, вдали']]) {
-          add(`___ ${verb} the ${noun} I mean.`, subject, ['This', 'That', 'These', 'Those'], `Укажите на предметы: ${distance}.`, `${subject}`, 'This/that — единственное число; these/those — множественное. This/these — рядом, that/those — вдали.', one);
-        }
-        break;
       case '3_1':
         add(`The ${many} ___ ${place}.`, 'are', ['is', 'am', 'be'], 'Согласуйте to be с существительным.', 'countable', `${many} — исчисляемое существительное во множественном числе, поэтому are.`, one);
         add(`We counted three ___ ${place}.`, many, [one + 's', one + 'es', one].filter(v => v !== many), `Поставьте ${one} во множественное число.`, 'countable-number', `После three нужна форма множественного числа: ${many}.`, one);

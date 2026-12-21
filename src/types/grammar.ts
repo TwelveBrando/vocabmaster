@@ -42,11 +42,11 @@ export interface GrammarLecture {
     }[];
   }[];
 
-  // Authored examples for lecture explanations; live practice is generated separately (3 × 7).
+  // Authored examples for lecture explanations; live practice is generated separately.
   exercises: {
-    multipleChoice: GrammarExercise[]; // 5 items
-    fillBlank: GrammarExercise[];       // 5 items
-    findMistake: GrammarExercise[];     // 5 items
+    multipleChoice: GrammarExercise[];
+    fillBlank: GrammarExercise[];
+    findMistake: GrammarExercise[];
   };
 }
 

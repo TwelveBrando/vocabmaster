@@ -1,3 +1,4 @@
+import { lessons } from '../../../web/lib/pilot.js';
 import React from 'react';
 import { 
   ArrowLeft, 
@@ -25,6 +26,7 @@ export const GrammarLectureScreen: React.FC<GrammarLectureScreenProps> = ({
   onNavigateToLecture,
   onStartExercises,
 }) => {
+  const pilot = lessons.includes(lecture.id);
   const theme = THEMES[currentTheme] || THEMES.cyber_oasis;
 
   // Audio pronunciation for English examples
@@ -68,7 +70,7 @@ export const GrammarLectureScreen: React.FC<GrammarLectureScreenProps> = ({
       </div>
 
       {/* Book Editorial Container */}
-      <article className={`${theme.cardBg} ${theme.cardBorder} rounded-3xl p-6 sm:p-12 border shadow-xl backdrop-blur-2xl transition-all flex flex-col gap-8 leading-relaxed`}>
+      <article className={`tw-reading ${theme.isLight?'tw-light':''} ${theme.cardBorder} rounded-3xl p-6 sm:p-12 border shadow-xl  flex flex-col gap-8 leading-relaxed`}>
         {/* Book Header / Chapter Meta */}
         <header className="border-b pb-6 flex flex-col gap-2 border-slate-200/50 dark:border-white/10">
           <div className="flex items-center gap-2 select-none">
@@ -197,8 +199,8 @@ export const GrammarLectureScreen: React.FC<GrammarLectureScreenProps> = ({
 
         <section className={`p-5 rounded-2xl border ${theme.cardBorder} ${theme.cardBg} flex flex-col gap-3`}>
           <h2 className={`text-lg font-black ${theme.textPrimary}`}>Закрепите материал</h2>
-          <p className={`text-sm ${theme.textSecondary}`}>Три упражнения по семь заданий: выбор ответа, ввод формы и исправление ошибки. После прохождения можно собрать новый набор.</p>
-          <button type="button" onClick={onStartExercises} className={`px-5 py-3 rounded-xl font-bold cursor-pointer ${theme.primaryButton}`}>Перейти к упражнениям · 21 задание</button>
+          <p className={`text-sm ${theme.textSecondary}`}>{pilot?'Восемь блоков по шесть заданий и отдельный мини-текст. Начните с любого блока.':'Три упражнения по семь заданий: выбор ответа, ввод формы и исправление ошибки. После прохождения можно собрать новый набор.'}</p>
+          <button type="button" onClick={onStartExercises} className={`px-5 py-3 rounded-xl font-bold cursor-pointer ${theme.primaryButton}`}>Перейти к упражнениям · {pilot?'48 + мини-текст':'21 задание'}</button>
         </section>
 
         {/* Lecture Footer & Exercises Trigger */}
