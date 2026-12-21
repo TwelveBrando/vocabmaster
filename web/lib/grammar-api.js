@@ -350,8 +350,28 @@ export function grammarRoute(provider = anywai) {
       const signal = AbortSignal.timeout(generate && scope === 'set' ? 100000 : timeoutMs);
       const response = await provider(system, data, signal);
       const result = provider === anywai ? response.result : response;
-      const checked = !generate ? verifyReview(lesson, slot, answer, result)
-        : unit ? courseBatch(lesson, unit, slot, scope, result) : batch(i, slot, scope, result);
+      let checked;
+      if (!generate) checked = verifyReview(lesson, slot, answer, result);
+      else if (!unit) checked = batch(i, slot, scope, result);
+      else {
+        try {
+          checked = courseBatch(lesson, unit, slot, scope, result, recent);
+        } catch (error) {
+          // One bounded repair for a nearly complete set, under the original deadline.
+          if (scope !== 'set' || !error.missing || Object.values(error.missing).reduce((a,b) => a+b, 0) > 12) throw error;
+          const prompt = courseInstruction(unit, slot, scope, error.missing);
+          const repair = await provider(prompt, {scope:'block', recent:[...recent, ...error.used].slice(-120)}, signal);
+          checked = courseBatch(lesson, unit, slot, scope, result, recent, provider === anywai ? repair.result : repair);
+          if (provider === anywai) {
+            for (const field of ['tokens','input','output']) {
+              const a = response.stats[field], b = repair.stats[field];
+              response.stats[field] = a === null || b === null ? null : a + b;
+            }
+            response.stats.confirmed &&= repair.stats.confirmed;
+            response.stats.requests = 2;
+          }
+        }
+      }
       if (provider === anywai) {
         res.set('X-Grammar-Model', model);
         checked.api = { model, ...response.stats, ms: Date.now() - now };

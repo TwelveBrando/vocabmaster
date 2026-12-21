@@ -28,6 +28,7 @@ for (const topic of topics) for (const sub of topic.subtopics) {
 
 let calls = 0;
 let duplicate = false;
+let repair = false;
 function fixture(block:number, i:number) {
   const tag = 'Park ' + calls + ' ' + block + ' ' + (duplicate ? 0 : i);
   return [
@@ -49,9 +50,14 @@ globalThis.fetch = async (_, opts) => {
   const handler = grammarRoute(async (system:string) => {
     calls++;
     assert.ok(system.includes(units[payload.lesson].topic));
+    if (repair && !system.includes('b0 (')) {
+      assert.ok(system.includes('b1 (2 strings)'));
+      assert.ok(!system.includes('b2 ('));
+      return {b1:[fixture(1,7)]};
+    }
     const groups = payload.scope === 'set' ? Array.from({length:9},(_,i)=>i) : [Math.floor(payload.slot / 6)];
     for (const b of groups) assert.ok(system.includes('b' + b + ' ('));
-    return Object.fromEntries(groups.map(b => ['b'+b, Array.from({length:b===8?2:8},(_,i)=>fixture(b,i))]));
+    return Object.fromEntries(groups.map(b => ['b'+b, Array.from({length:repair && b===1?5:b===8?2:8},(_,i)=>fixture(b,i))]));
   });
   let response:Response | undefined;
   let status = 200;
@@ -118,6 +124,12 @@ const correct=verifyReview('lecture_a1_2_1',48,'I play tennis. She swims here. W
 });
 assert.equal(correct.correct,true);
 assert.equal(correct.found,2);
+repair=true;
+const initialCalls = calls;
+const repaired = await regenerate(readSession(lessons[0]), lessons[0], all, signal);
+assert.equal(repaired.next.tasks.filter(Boolean).length,49);
+assert.equal(calls,initialCalls+2);
+repair=false;
 duplicate=true;
 await assert.rejects(regenerate(readSession(lessons[0]),lessons[0],all,signal));
 const score = service.recordExerciseScore('local-score', 7, 6, 5, 21).passedExercises['local-score'];
