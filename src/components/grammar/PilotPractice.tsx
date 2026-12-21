@@ -105,6 +105,11 @@ function LessonPractice(props: Props) {
   );
 }
 function receipt(action: string, api?: ApiInfo) {
+  if (api?.missingBlocks?.length) {
+    const ids = api.missingBlocks.map(b => b + 1).join(', ');
+    return 'Готово блоков — ' + (9 - api.missingBlocks.length) + ' из 9. Блоки ' + ids +
+      ' остались без изменений. Откройте их отдельно для генерации или обновите через меню.';
+  }
   return api ? action + ' · ' + grammarModel + ' через AnyWAI · ' + (api.ms / 1000).toFixed(1) + ' с' +
     (api.tokens ? ' · ' + api.tokens + ' токенов API' : '') : '';
 }
@@ -306,7 +311,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
               >
                 <span>{name}</span>
                 <small>
-                  {j === 8
+                  {!s.tasks[j * 6] ? 'Создать' : j === 8
                     ? s.entries[48].correct === undefined
                       ? '✎'
                       : s.entries[48].correct

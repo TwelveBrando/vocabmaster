@@ -29,6 +29,7 @@ for (const topic of topics) for (const sub of topic.subtopics) {
 let calls = 0;
 let duplicate = false;
 let repair = false;
+let timeout = false;
 function fixture(block:number, i:number) {
   const tag = 'Park ' + calls + ' ' + block + ' ' + (duplicate ? 0 : i);
   return [
@@ -50,6 +51,7 @@ globalThis.fetch = async (_, opts) => {
   const handler = grammarRoute(async (system:string) => {
     calls++;
     assert.ok(system.includes(units[payload.lesson].topic));
+    if (timeout && system.includes('b0 (')) throw new DOMException('slow', 'TimeoutError');
     if (repair && system.includes('b1 (') && !system.includes('b0 (')) {
       assert.ok(system.includes('b1 (2 strings)'));
       assert.ok(!system.includes('b2 ('));
@@ -130,6 +132,17 @@ const repaired = await regenerate(readSession(lessons[0]), lessons[0], all, sign
 assert.equal(repaired.next.tasks.filter(Boolean).length,49);
 assert.equal(calls,initialCalls+3);
 repair=false;
+timeout=true;
+values.clear();
+const partial = await regenerate(readSession('lecture_a1_2_1'), 'lecture_a1_2_1', all, signal);
+assert.deepEqual(partial.api.missingBlocks, [0,1,2,3]);
+assert.equal(partial.next.tasks.filter(Boolean).length,25);
+assert.equal(partial.next.index,24);
+repaired.next.entries[1].text='secret draft';
+const preserved=await regenerate(repaired.next,lessons[0],all,signal);
+assert.equal(preserved.next.entries[1].text,'secret draft');
+assert.equal(preserved.next.tasks[1],repaired.next.tasks[1]);
+timeout=false;
 duplicate=true;
 await assert.rejects(regenerate(readSession(lessons[0]),lessons[0],all,signal));
 const score = service.recordExerciseScore('local-score', 7, 6, 5, 21).passedExercises['local-score'];

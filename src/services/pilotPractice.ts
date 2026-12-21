@@ -2,7 +2,7 @@ import { lessons, fits, renderTask, fingerprint, type Task, type Seen } from '..
 
 export const grammarModel = 'GPT-6.1 Terra';
 const grammarModelId = 'gpt-6.1-terra';
-export interface ApiInfo { model: string; tokens: number | null; ms: number }
+export interface ApiInfo { missingBlocks?: number[]; model: string; tokens: number | null; ms: number }
 export interface Review {
   api?: ApiInfo;
   correct: boolean;
@@ -90,7 +90,7 @@ export function overview(lesson: string) {
     /* private storage */
   }
 }
-interface Batch { groups?: Record<number, Task[]>; rows: string[][]; topics: string[][]; api: ApiInfo }
+interface Batch { missingBlocks?: number[]; groups?: Record<number, Task[]>; rows: string[][]; topics: string[][]; api: ApiInfo }
 function replace(s: Session, lesson: string, slots: number[], batch: Batch): Session | null {
   const migrating = !s.source && s.tasks.length > 0;
   const avoid = [...s.history, ...s.tasks.filter(available).map(summary)];
@@ -217,6 +217,11 @@ export async function regenerate(s: Session, lesson: string, slots: number[], si
     .slice(0, 120);
   const batch: Batch = await request({ action: 'generate', scope, lesson, slot: slots[0], recent }, signal);
   signal.throwIfAborted();
+  if (scope === 'set' && batch?.groups && batch.api && batch.missingBlocks?.length) {
+    batch.api.missingBlocks = batch.missingBlocks;
+    slots = slots.filter(n => !batch.missingBlocks!.includes(Math.floor(n / 6)));
+    if (!slots.length) throw Error('Нет готовых блоков. Ответы сохранены.');
+  }
   const next = batch?.api?.model && (batch.groups || (Array.isArray(batch.rows) && Array.isArray(batch.topics)))
     ? replace(s, lesson, slots, batch) : null;
   if (!next) throw Error(grammarModel + ' не дал достаточно разных заданий. Задания и ответы сохранены.');

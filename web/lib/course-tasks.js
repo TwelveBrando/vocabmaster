@@ -123,6 +123,7 @@ export function courseBatch(lesson, unit, slot, scope, result, recent, extra) {
   if (Object.keys(missing).length) {
     const error = Error('no candidates');
     error.missing = missing;
+    error.ready = Object.fromEntries(Object.entries(groups).filter(([b]) => !missing[b]));
     error.used = Object.values(groups).flat().map(t => t.scene.slice(0, 60));
     throw error;
   }

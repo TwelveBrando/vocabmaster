@@ -359,13 +359,15 @@ export function grammarRoute(provider = anywai) {
       let result;
       if (generate && unit && scope === 'set') {
         const halves = [[0,1,2,3],[4,5,6,7,8]];
-        const parts = await Promise.all(halves.map(async (ids, index) => {
+        const parts = await Promise.allSettled(halves.map(async (ids, index) => {
           const prompt = courseInstruction(unit, slot, scope, undefined, ids);
           const context = index ? 'Use varied scenes out in town or on trips.' : 'Use varied scenes at home, school or work.';
           const part = await ask(prompt + '\n' + context, data);
           return Object.fromEntries(ids.map(b => ['b'+b, part?.['b'+b]]));
         }));
-        result = Object.assign({}, ...parts);
+        const good = parts.filter(p => p.status === 'fulfilled');
+        if (!good.length) throw parts[0].reason;
+        result = Object.assign({}, ...good.map(p => p.value));
       } else result = await ask(system, data);
       let checked;
       if (!generate) checked = verifyReview(lesson, slot, answer, result);
@@ -375,10 +377,22 @@ export function grammarRoute(provider = anywai) {
           checked = courseBatch(lesson, unit, slot, scope, result, recent);
         } catch (error) {
           // One bounded repair for a nearly complete set, under the original deadline.
-          if (scope !== 'set' || !error.missing || Object.values(error.missing).reduce((a,b) => a+b, 0) > 12) throw error;
-          const prompt = courseInstruction(unit, slot, scope, error.missing);
-          const repair = await ask(prompt, {scope:'block', recent:[...recent, ...error.used].slice(-120)});
-          checked = courseBatch(lesson, unit, slot, scope, result, recent, repair);
+          if (scope !== 'set' || !error.missing) throw error;
+          const count = Object.values(error.missing).reduce((a,b) => a+b, 0);
+          if (count <= 12 && Date.now() - now < 85000) {
+            try {
+              const prompt = courseInstruction(unit, slot, scope, error.missing);
+              const repair = await ask(prompt, {scope:'block', recent:[...recent, ...error.used].slice(-120)});
+              checked = courseBatch(lesson, unit, slot, scope, result, recent, repair);
+            } catch (repairError) {
+              if (repairError.ready) error = repairError;
+            }
+          }
+          if (!checked) {
+            // Keep only whole blocks. Missing blocks can be opened individually later.
+            if (!Object.keys(error.ready).some(b => b !== '8')) throw error;
+            checked = {groups:error.ready, missingBlocks:Object.keys(error.missing).map(Number)};
+          }
         }
       }
       if (provider === anywai) {
