@@ -51,7 +51,13 @@ async function complete(url, key, body, signal) {
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    if (body.model !== model) console.warn('model status', body.model, response.status);
+    if (body.model !== model) {
+      const msg = (await response.text()).slice(0,2000);
+      const err = Error('rejected');
+      err.status = response.status;
+      err.hints = msg.match(/reasoning_effort|reasoning|unsupported|invalid|unavailable|quota|limit|disabled|blocked|not found|no available|not allowed|model|balance|overloaded|no providers|bad gateway|exhausted|not supported|unauthorized|forbidden|account|upstream|billing|tokens|credit|response_format|request|недоступ[а-яё]*|модел[а-яё]*|ключ[а-яё]*|лимит[а-яё]*|баланс[а-яё]*|токен[а-яё]*|ошиб[а-яё]*|провайдер[а-яё]*|канал[а-яё]*/gi)?.slice(0,25);
+      throw err;
+    }
     if (response.status === 429) {
       const error = Error('quota');
       const seconds = Number(response.headers.get('retry-after'));
@@ -78,7 +84,7 @@ export async function anywai(system, data, signal = AbortSignal.timeout(timeoutM
   const full = data.scope === 'set';
   const {result, stats} = await complete('https://api.anywai.ru/v1/chat/completions', process.env.ANYWAI_API_KEY, {
     model: chosen,
-    reasoning_effort: 'none',
+    ...(chosen === model ? {reasoning_effort:'none'} : {}),
     max_completion_tokens: full ? 8500 : 3900,
     response_format: { type: 'json_object' },
     messages: [
@@ -324,6 +330,11 @@ export function grammarRoute(provider = anywai) {
   return async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const test = req.body?.compare && Date.now() < expires ? experiments.get(createHash('sha256').update(JSON.stringify(req.body)).digest('hex')) : undefined;
+    if (test && req.headers['x-tw-catalog'] === '1') {
+      const r=await fetch('https://api.anywai.ru/v1/models',{headers:{Authorization:'Bearer '+process.env.ANYWAI_API_KEY.trim()},redirect:'error',signal:AbortSignal.timeout(10000)});
+      const list=await r.json().catch(()=>({}));
+      return res.json({status:r.status,models:list.data?.map(x=>x.id).filter(s=>/^[a-z0-9._/-]{2,75}$/i.test(s)&&/gemini|deepseek|gpt/i.test(s))});
+    }
     if (req.body?.compare && !test) return res.status(400).json({error:'invalid'});
     const { lesson, slot, action, scope, recent = [], task, answer } = req.body || {};
     const i = lessons.indexOf(lesson);
@@ -453,7 +464,7 @@ export function grammarRoute(provider = anywai) {
         e instanceof SyntaxError || ['schema','invalid evidence','mismatch','no candidates'].includes(e?.message)
           ? 'format' : 'unavailable';
       if (provider === anywai) console.warn('grammar', action, generate ? scope : 'answer', slot, error, Date.now() - now);
-      return res.status(503).json({ error, ...(test ? {api:{model:test,...stats[0],ms:Date.now()-now}} : {}) });
+      return res.status(503).json({ error, ...(test ? {api:{model:test,http:e.status,hints:e.hints,reason:e.message==='rejected'?'rejected':undefined,...stats[0],ms:Date.now()-now}} : {}) });
     } finally {
       res.off?.('close', cancel);
       if (generate) generating -= cost;
