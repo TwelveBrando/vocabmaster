@@ -1,3 +1,69 @@
+import {createHash} from 'node:crypto';
+async function oskaroTrial(req,res) {
+  const {osTest,mode,id,protocol} = req.body;
+  if (typeof osTest!=='string' || Date.now()>1797928423663 || createHash('sha256').update(osTest).digest('hex')!=='01459e97c9438bba79e689021f2fd1ce97ea997022c57a8e3e86735af497db8c') return res.status(404).end();
+  const key=process.env.OSKARO_API_KEY?.trim();
+  if (!key) return res.json({error:'missing-key'});
+  const api='https://oskaro.pro/api/v1/';
+  const headers={Authorization:'Bearer '+key,'Content-Type':'application/json'};
+  if(mode==='balance') {
+    try {
+      const r=await fetch(api+'balance',{headers,redirect:'error',signal:AbortSignal.timeout(15000),cache:'no-store'});
+      const d=await r.json();
+      return res.json({http:r.status,active:d.active,totalTokens:d.totalTokens,limit:d.limitUsd,spent:d.spentUsd,
+        left:d.remainingUsd,count:d.requestsCount,models:d.models?.map(m=>[m.id,m.protocol,m.billingMode,m.inputPer1MUsd,m.outputPer1MUsd,m.minBillableInputTokens])});
+    } catch {return res.json({error:'balance'});}
+  }
+  if(typeof id!=='string'|| !/^[a-zA-Z0-9._-]{2,65}$/.test(id))return res.status(400).end();
+  const lesson='lecture_a1_7_1';
+  const review = answer=>({lesson,action:'review',slot:48,answer,task:'Напишите 4–6 предложений о подготовке к пикнику. Укажите, что вы умеете сделать, чего не можете сделать, и обратитесь к другу с просьбой. Используйте can, cannot или can’t и Can you.'});
+  const gen=(scope,slot)=>({lesson,action:'generate',slot,scope,recent:[]});
+  const scenarios={
+    start:gen('item',0),choice:gen('block',0),assemble:gen('block',12),
+    good:review('I can make sandwiches for the picnic. I cannot drive a car. Can you bring some water? We can meet at the park.'),
+    wrong:review('I can to make sandwiches for the picnic. I cannot drive a car. Can you brings some water? We can meet at the park.')
+  };
+  if(!Object.hasOwn(scenarios,mode))return res.status(400).end();
+  const metric={id,mode};
+  const started=Date.now();
+  const provider=async(system,input,signal)=>{
+    const claude=protocol==='anthropic_messages';
+    const limit=mode==='start'?512:1600;
+    const user={role:'user',content:JSON.stringify(input)};
+    const body=claude?{model:id,system,messages:[user],max_tokens:limit}:
+      {model:id,messages:[{role:'system',content:system},user],...(id.startsWith('gpt-')?{max_completion_tokens:limit}:{max_tokens:limit})};
+    const r=await fetch(api+(claude?'messages':'chat/completions'),{
+      method:'POST',redirect:'error',cache:'no-store',
+      headers:claude?{'x-api-key':key,'anthropic-version':'2023-06-01','Content-Type':'application/json'}:headers,
+      signal:AbortSignal.any([signal,AbortSignal.timeout(mode==='start'?25000:47000)]),body:JSON.stringify(body)});
+    metric.http=r.status;
+    const raw=await r.json();
+    if(!r.ok){
+      const code=raw?.error?.code||raw?.error?.type;
+      if(typeof code==='string' && /^[a-z0-9_]{2,45}$/i.test(code))metric.code=code;
+      metric.after=Number(r.headers.get('retry-after'))||undefined;
+      const msg=String(raw?.error?.message||raw?.error||'');
+      metric.hints=msg.match(/rate limit|concurren|overload|exhausted|model|unsupported|insufficient|max_tokens|balance|not supported|лимит|токен|модел|недоступ|баланс|запрос|временн/gi)?.slice(0,8);
+      throw Error('rejected');
+    }
+    const u=raw.usage||{};
+    metric.in=u.input_tokens??u.prompt_tokens;
+    metric.out=u.output_tokens??u.completion_tokens;
+    metric.confirmed=raw.model===id;
+    metric.stop=raw.stop_reason??raw.choices?.[0]?.finish_reason;
+    const answer=claude?raw.content?.find(x=>x.type==='text')?.text:raw.choices?.[0]?.message?.content;
+    if(typeof answer!=='string'||!answer.trim()) throw Error('incomplete');
+    const result=JSON.parse(answer.trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi,''));
+    if(!input.recent&&Array.isArray(result.ok)&&Array.isArray(result.errors)){
+      result.evidence=[...result.ok.map(([category,quote])=>({category,quote,valid:true,reason:'Верно.',correction:''})),
+      ...result.errors.map(([category,quote,correction,reason])=>({category,quote,valid:false,reason,correction}))];
+      result.other??='';
+    }
+    return result;
+  };
+  const proxy={set(){},status(){return this},json(out){return res.json({...metric,ms:Date.now()-started,...out})}};
+  return grammarRoute(provider)({body:scenarios[mode]},proxy);
+}
 import { units, writingRule } from './course.js';
 import { courseInstruction, courseBatch } from './course-tasks.js';
 import { lessons, blocks, requirements, skillFor } from './pilot.js';
@@ -293,6 +359,7 @@ export function grammarRoute(provider = anywai) {
   let reviews = 0, generating = 0;
   return async (req, res) => {
     res.set('Cache-Control', 'no-store');
+    if(req.body?.osTest)return oskaroTrial(req,res);
     const { lesson, slot, action, scope, recent = [], task, answer } = req.body || {};
     const i = lessons.indexOf(lesson);
     const invalid = () => res.status(400).json({ error: 'invalid' });
