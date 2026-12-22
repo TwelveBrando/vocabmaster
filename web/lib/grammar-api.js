@@ -1,32 +1,32 @@
 import { createHash } from 'node:crypto';
 const experiments = new Map(Object.entries({
-  "ace018f15b49ecf5f603c1ae6d0d1e625a88fc64543db90feae8f82811936a86": "gpt-6.1-terra",
-  "b7d09210a5f9b61a9855ff8271a6622960ee5d1cffff048ef8fc6313fb357f31": "gemini-3.8-flash",
-  "b28e724ecf0928635a0f976dd632968998231a5e2903b78f3f5bde1a0ef1983c": "deepseek-v4.1-flash-1017",
-  "26babe9b85b0c5d930b9c1efe7bae2fef86211f20d90c70952d37a4a2dabb0b2": "gpt-6.2-sol",
-  "c307055c4ff31ce7caaebc5f3d3117c7558cb9cf96d5a8cf085b0aee874ff351": "deepseek-v4.1-flash-1214",
-  "0e7930e0efd83811750f4bc8d25ceaab1b9c43335086eacbf1e748dbcef2af0d": "deepseek-v4.1-flash-1017",
-  "170c07078a9293a10f4aba9e0d150f8e4085ff3db838fa90fb098d0232cf5a9e": "gpt-6.2-sol",
-  "927a492a31a795527fa1a2b357c4ee6768f792a4dd2c4b60dc2f98fa9914c068": "deepseek-v4.1-flash-1214",
-  "5fcc8b5d4cf17fc8110b8c3df80ec2c0452cfb22dc7d45f8330f40c0dd90f7be": "gpt-6.1-terra",
-  "10b92ad1afa26ab9153cc8a1310f231f593a66aa1526a81f5cba82008d7565aa": "gemini-3.8-flash",
-  "76fa80db073eeeda0f3dabfda52949158eee625d27dcf865badf02e89e5007f4": "deepseek-v4.1-flash-1214",
-  "8423cc7538abda3e4833042b170bbdb1da0de8ea1644686e9e1c8ef3b383d3da": "gpt-6.1-terra",
-  "40375421053b7740dc43c5cdc96d3ad6194fcf6a423803fdcf8e805068f5cacd": "gemini-3.8-flash",
-  "ca8e7ac5b958f461a0c58af9978cba5348863dec9c552ea7ba5a2f26e7749419": "deepseek-v4.1-flash-1017",
-  "d3aa8c3f45241ddd78340d97bb1e53442ceb5a56b8a791f688ba3a8f667d5b7a": "gpt-6.2-sol",
-  "a530aa9d83ee19ca1bbbd3dded92c874aced24155c949f54b90be759e4e15030": "gemini-3.8-flash",
-  "7a498b78b15875c882f859ca6195e01f13b11322c7f6dcaa0d2ac3d72af5e02d": "deepseek-v4.1-flash-1017",
-  "505b862acedeb42d7c2ea9a6cdb904739849bb4ee3a67d15c63174bd717b6848": "gpt-6.2-sol",
-  "259226a1629d35eec98b4820ea4382b882c025bcb885fed2f945130573a48f00": "deepseek-v4.1-flash-1214",
-  "bbb8b236ad6cf01458e0af34ef4f7683017e92cfd338e8dae4c6cd3a642533d8": "gpt-6.1-terra",
-  "3a3a89648a9ded7d6c4c4363677bd0d6a8457e32f70d08d513a47745e933ccb5": "gpt-6.2-sol",
-  "015e1a4c7bdd7b855eaca9eeccedab9554a80c1f43b5551d9f916cf717e37d1a": "deepseek-v4.1-flash-1214",
-  "18bd0f9dd520ed6808556041c48e426825f32791504d38e21f6f560719d6e112": "gpt-6.1-terra",
-  "332199e2cf11bcebd21607eaae7f3b523009bf39023fea1b8ba1384c1338f913": "gemini-3.8-flash",
-  "b966c06edd9e386b71199f9eecb461f80da9fe731d73c3c1ca482394c4f4b41b": "deepseek-v4.1-flash-1017"
+  "e74abf339b89b51880258737c6f579a469a760e31cf257e3053283e7794c534a": "gpt-6.1-terra",
+  "c6dcb503a79aa578077b7f7cc4afa3e0deb2ed96fa8431c12ac919470673090d": "gemini-3.8-flash",
+  "574e5425ed6ddf4dd59f344cb1ad7e17817bef66ffaec3d0f58ff098f3c3b36f": "deepseek-v4.1-flash-1017",
+  "40157cff92a495e7bbfe77ced89f501acc7d694caca3cc5a72e8ea1c47039c70": "gpt-6.2-sol",
+  "8a5a556cde4033d963712c00214caf660ccf67d7ee5e6b76c2a6c264532fd223": "deepseek-v4.1-flash-1214",
+  "401908d148a2bf8a74f7144f327f11d2f892286f4232cccd8e68d18719c8ea4e": "deepseek-v4.1-flash-1017",
+  "42b2f90e645c3e5ffaafba24fbf5f143290cd4bd8249578c211b9b2c05b077af": "gpt-6.2-sol",
+  "2f64350fe419fd25c86b303858255e7731764b392ead2830c2f7ff7cab6b685a": "deepseek-v4.1-flash-1214",
+  "77ee9b51b5d1b594a519de58838760de194bf64c9b53f98abfc8108f056edf48": "gpt-6.1-terra",
+  "8011e1718c963f647b2dd16b926a1cc02d5e8701f6320ccbe744281206a61c0b": "gemini-3.8-flash",
+  "59e20e21a697960164d14dada99bda6fcef0616114c3a7e55010637467907dad": "deepseek-v4.1-flash-1214",
+  "af36c377f7ae4e5e862e5681620151aae89698255fa711864753bdb152bf2382": "gpt-6.1-terra",
+  "5c26296f1771b8aadb431dd630f563427111a93f39e7df541704c5672e54e371": "gemini-3.8-flash",
+  "67bfcffea4bd715f1a733b3a606d30bef2257618642e9a31269011db55e81d5a": "deepseek-v4.1-flash-1017",
+  "381bdb78d4ac0f611aea1cac6b273cab644175dfb5bd72ad487b388c9de9a0d6": "gpt-6.2-sol",
+  "f59c3f9cd0fb9923619b46c5927331648a428b9aca44e402724c2b66d2fbd8fa": "gemini-3.8-flash",
+  "75d27aa9f776ef4b879d348939c908d2ff9fe39ee71f64acbbef9ec8b927bdf1": "deepseek-v4.1-flash-1017",
+  "4e52e644654865d3b92e6991c5a130061d08213d0491ade0925d962b6de8002a": "gpt-6.2-sol",
+  "8a92e5e9ba3b1fc082f7c417581a7faae9a68b308f4f3203cdc95fa4fb3699fb": "deepseek-v4.1-flash-1214",
+  "af598cd4e06060f245a3441e80941ced8d397cd5baff6f7eec5f6727475698aa": "gpt-6.1-terra",
+  "ebd400e33155def63b6ea424543e66df057747b386c7fb8b304c1c3dcceb79e1": "gpt-6.2-sol",
+  "e89a0483d9e99f37d7cc796ed4550fa7323f15756cc32e16051f01b17d749d33": "deepseek-v4.1-flash-1214",
+  "ef76cf2f87eccf0cac52d3bdfe5179a838804e551cc16eda1802fe441c3fece5": "gpt-6.1-terra",
+  "bc2cc8ecd9b88f0d5489cf39014b29a1040d426b7f0beaed84041b242ea7992f": "gemini-3.8-flash",
+  "7199630df9563a1549964a4f06882ecf77e59948be5f192c81215918a6830039": "deepseek-v4.1-flash-1017"
 }));
-const expires = 1797926779783;
+const expires = 1797926834969;
 import { units, writingRule } from './course.js';
 import { courseInstruction, courseBatch } from './course-tasks.js';
 import { lessons, blocks, requirements, skillFor } from './pilot.js';
