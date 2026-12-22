@@ -407,11 +407,18 @@ async function reviewAudit() {
   }));
   const pairedResult = await request(pairs, {...generation, lesson: lessons[2]});
   assert.deepEqual(pairedResult.body.rows, [['lamp','лампа','лампы','on the desk','lamps','на столе']]);
-  const pending = request(mixed, generation);
-  const firstReview = request(mixed, payload);
-  const secondReview = request(mixed, payload);
-  assert.equal((await request(mixed, payload)).body.error, 'busy');
-  for (const result of await Promise.all([pending, firstReview, secondReview])) assert.equal(result.code, 200);
+  const reviews = Array.from({length:6}, () => request(mixed,payload));
+  const pending = Array.from({length:6}, () => request(mixed,{...generation,scope:'block'}));
+  const overflow = request(mixed,{...generation,scope:'block'});
+  const starters = [request(mixed,generation), request(mixed,generation)];
+  const full = request(mixed,generation);
+  const reviewFull = request(mixed,payload);
+  assert.equal((await overflow).body.error, 'busy');
+  assert.equal((await full).body.error,'busy');
+  assert.equal((await reviewFull).body.error,'busy');
+  for (const result of await Promise.all([...reviews,...starters])) assert.equal(result.code,200);
+  // One mock location is intentionally insufficient for a full block.
+  for (const result of await Promise.all(pending)) assert.equal(result.body.error,'format');
   for (let i = 1; i < 20; i++) assert.equal((await request(mixed, generation)).code, 200);
   assert.equal((await request(mixed, generation)).code, 200);
   assert.equal((await request(mixed, {...generation, scope:'block', slot:1})).code, 400);

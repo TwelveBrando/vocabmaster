@@ -320,13 +320,17 @@ export function grammarRoute(provider = anywai) {
       return res.status(503).json({ error: 'unconfigured' });
     const now = Date.now();
     const generate = action === 'generate';
-    if (generate) {
-      if (generating >= 2) return res.status(503).json({ error: 'busy' });
-      generating++;
-    } else {
-      if (reviews >= 2) return res.status(503).json({ error: 'busy' });
-      reviews++;
+    // Each legacy set fans out to two provider calls. Leave two slots for single items.
+    const cost = generate && unit && scope === 'set' ? 2 : 1;
+    if (generate ? generating + cost > (scope === 'item' ? 8 : 6) : reviews >= 6) {
+      res.set('Retry-After', '2');
+      return res.status(503).json({error:'busy'});
     }
+    if (generate) generating += cost;
+    else reviews++;
+    const disconnected = new AbortController();
+    const cancel = () => disconnected.abort();
+    res.once?.('close', cancel);
     try {
       const meta = unit ? {
         skill: slot === 48 ? 'writing' : unit.topic,
@@ -347,7 +351,7 @@ export function grammarRoute(provider = anywai) {
           ' Assess each supplied category in context. In every tuple copy its exact Russian category name. For each category quote a full original clause showing a correct use, if present. Quote faulty uses separately with correction. Never infer evidence from a list of words. If no target appears, both arrays are empty. Give actionable feedback.'
         : writingPrompt + ' If errors are present, never claim all forms are correct. Give one short specific Russian tip.';
       const data = generate ? { scope, recent } : { ...meta, task, answer, categories };
-      const signal = AbortSignal.timeout(generate && scope === 'set' ? 100000 : timeoutMs);
+      const signal = AbortSignal.any([disconnected.signal, AbortSignal.timeout(generate && scope === 'set' ? 100000 : timeoutMs)]);
       const stats = [];
       const ask = async (prompt, input) => {
         const response = await provider(prompt, input, signal);
@@ -403,6 +407,7 @@ export function grammarRoute(provider = anywai) {
       }
       return res.json(checked);
     } catch (e) {
+      if (disconnected.signal.aborted) return;
       if (e?.message === 'quota') {
         if (Number.isSafeInteger(e.retryAfter) && e.retryAfter > 0) {
           res.set('Retry-After', String(e.retryAfter));
@@ -418,7 +423,8 @@ export function grammarRoute(provider = anywai) {
       if (provider === anywai) console.warn('grammar', action, generate ? scope : 'answer', slot, error, Date.now() - now);
       return res.status(503).json({ error });
     } finally {
-      if (generate) generating--;
+      res.off?.('close', cancel);
+      if (generate) generating -= cost;
       else reviews--;
     }
   };
