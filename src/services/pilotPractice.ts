@@ -23,6 +23,7 @@ export interface Entry {
 }
 export interface Session {
   source?: 'anywai';
+  starterPending?: boolean;
   tasks: (Task | null)[];
   entries: Entry[];
   history: Seen[];
@@ -253,12 +254,13 @@ async function send(body: Record<string, unknown>, signal: AbortSignal) {
 
 // Send only scene keywords. Answers and drafts never enter generation prompts.
 export async function regenerate(s: Session, lesson: string, slots: number[], signal: AbortSignal, latest?: () => Session, retrying?: () => void, commit?: (next: Session, api: ApiInfo) => void) {
-  const scope = slots.length === 49 ? 'set' : slots.length === 6 ? 'block' : 'item';
+  const tail = slots.length === 5 && slots[0] === 1;
+  const scope = slots.length === 49 ? 'set' : slots.length === 6 || tail ? 'block' : 'item';
   const recent = [...new Set([...s.tasks.filter(available), ...s.history.slice().reverse()]
     .filter(t => scope === 'set' || (t.slot === 48) === (slots[0] === 48))
     .map(t => (t.slot === 48 || !lessons.includes(lesson) ? t.scene : t.words.join(' ') || t.scene).slice(0, t.slot === 48 ? 38 : 60)))]
     .slice(0, scope === 'set' ? 100 : 60);
-  const batch: Batch = await request({ action: 'generate', scope, lesson, slot: slots[0], recent }, signal, retrying);
+  const batch: Batch = await request({ action: 'generate', scope, lesson, slot: tail ? 0 : slots[0], recent }, signal, retrying);
   signal.throwIfAborted();
   if (scope === 'set' && batch?.groups && batch.api && batch.missingBlocks?.length) {
     batch.api.missingBlocks = batch.missingBlocks;
@@ -268,6 +270,7 @@ export async function regenerate(s: Session, lesson: string, slots: number[], si
   const next = batch?.api?.model && (batch.groups || (Array.isArray(batch.rows) && Array.isArray(batch.topics)))
     ? replace(latest?.() ?? s, lesson, slots, batch) : null;
   if (!next) throw new PracticeError(grammarModel + ' не дал достаточно разных заданий. Задания и ответы сохранены.', 'duplicate');
+  if (tail || (slots.includes(0) && slots.length > 1)) next.starterPending = false;
   commit?.(next, batch.api);
   return {next, api: batch.api};
 }
@@ -275,6 +278,7 @@ export async function regenerate(s: Session, lesson: string, slots: number[], si
 export type BlockStatus = 'queued' | 'loading' | 'retry' | 'ready' | 'failed';
 export interface BlockProgress {
   status: BlockStatus;
+  partial?: boolean;
   message?: string;
   tokens?: number | null;
 }
@@ -296,17 +300,26 @@ export async function generateBlocks(
   const worker = async () => {
     while (queue.length && !signal.aborted && !stopped) {
       const b = queue.shift()!;
-      const retrying = () => progress(b, {status:'retry'});
-      progress(b, {status:'loading'});
-      try {
-        const load = () => regenerate(current(), lesson, blockSlots(b), signal, current, retrying, (next, api) => {
+      let partial = b === 0 && !focusFirst && !!current().starterPending;
+      let tokens = 0;
+      const retrying = () => progress(b, {status:'retry', partial, tokens});
+      const fetchSlots = async (slots: number[], starter = false) => {
+        progress(b, {status:'loading', partial, tokens});
+        const load = () => regenerate(current(), lesson, slots, signal, current, retrying, (next, api) => {
           const previous = current();
-          if (!first && previous.tasks[previous.index] && Math.floor(previous.index / 6) !== b)
+          if (!first && previous.tasks[previous.index] && (partial || Math.floor(previous.index / 6) !== b)) {
             next.index = previous.index;
+            if (partial) next.positions[0] = previous.positions[0];
+          }
+          if (starter) {
+            next.starterPending = true;
+            partial = true;
+          }
           first = false;
           failures = 0;
+          tokens += api.tokens || 0;
           commit(next);
-          progress(b, {status:'ready', tokens:api.tokens});
+          progress(b, {status:starter ? 'loading' : 'ready', partial:starter, tokens});
         });
         try { await load(); }
         catch (error) {
@@ -314,9 +327,19 @@ export async function generateBlocks(
           retrying();
           await load();
         }
+      };
+      try {
+        if (b === 0 && focusFirst && ids.length === 9) {
+          try { await fetchSlots([0], true); }
+          catch (error) {
+            if (!(error instanceof PracticeError) || !['format','duplicate','incomplete','timeout'].includes(error.code)) throw error;
+          }
+        }
+        if (signal.aborted) return;
+        await fetchSlots(partial ? blockSlots(b).slice(1) : blockSlots(b));
       } catch (error) {
         if (signal.aborted) return;
-        progress(b, {status:'failed', message:error instanceof Error ? error.message : 'Повторите загрузку.'});
+        progress(b, {status:'failed', partial, tokens, message:error instanceof Error ? error.message : 'Повторите загрузку.'});
         if (++failures >= 3 || (error instanceof PracticeError &&
             ['quota','invalid','unconfigured','model','unavailable','refresh','network','busy'].includes(error.code))) {
           stopped = true;

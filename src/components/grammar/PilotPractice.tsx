@@ -57,6 +57,10 @@ export function PilotPractice(props: Props) {
 }
 type Progress = Array<BlockProgress | undefined>;
 const waiting = (p?: BlockProgress) => p && ['queued','loading','retry'].includes(p.status);
+function blocked(progress: Progress, slot: number) {
+  const item = progress[Math.floor(slot/6)];
+  return !!waiting(item) && !(item?.partial && slot === 0);
+}
 function Indicator({item}: {item: BlockProgress}) {
   if (item.status === 'ready') return <Check size={15} aria-label="Готово" />;
   if (item.status === 'queued') return <Clock3 size={15} aria-label="В очереди" />;
@@ -70,20 +74,28 @@ interface LoadingProps {
   stop: () => void;
 }
 function GenerationStatus({progress, running, begin, stop, busy = false}: LoadingProps & {busy?:boolean}) {
+  const [seconds, tick] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    tick(0);
+    const start = Date.now();
+    const timer = setInterval(() => tick(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
   const ready = progress.filter(x => x?.status === 'ready');
   const failed = progress.flatMap((p,b) => p?.status === 'failed' ? [b] : []);
-  const tokens = ready.reduce((sum,p) => sum + (p?.tokens ?? 0), 0);
+  const tokens = progress.reduce((sum,p) => sum + (p?.tokens ?? 0), 0);
   const retry = progress.some(x => x?.status === 'retry');
   const total = progress.filter(Boolean).length;
   if (!total) return null;
   return <div className="text-sm grid gap-2">
     <div role="status" className="flex flex-wrap gap-2 items-center">
-      <span>{grammarModel} · Готово блоков {ready.length}/{total}{retry ? ' · Повторяем запрос' : ''}</span>
-      {tokens > 0 && <span>· {tokens} токенов за готовые блоки</span>}
+      <span>{grammarModel} · {progress[0]?.partial && !ready.length ? 'Первый вопрос готов' : 'Готово блоков ' + ready.length + '/' + total}{running ? ' · ' + seconds + ' с' : ''}{retry ? ' · Повторяем запрос' : ''}</span>
+      {tokens > 0 && <span>· {tokens} токенов за готовые задания</span>}
       {running && <button className="underline" onClick={stop}>Остановить загрузку</button>}
     </div>
     {!!failed.length && <div className="flex flex-wrap gap-2 items-center">
-      <span>Без изменений — {failed.map(b=>b+1).join(', ')}. {progress[failed[0]]?.message}</span>
+      <span>Не догрузились блоки {failed.map(b=>b+1).join(', ')}. {progress[failed[0]]?.message}</span>
       {!running && <button className="tw-button" disabled={busy} onClick={() => begin(failed, false)}>
         <RotateCw size={15}/> Повторить только эти блоки
       </button>}
@@ -101,7 +113,8 @@ function LessonPractice(props: Props) {
     stored(persist(lesson, next));
     render(next);
   }
-  const [progress, update] = useState<Progress>([]);
+  const [progress, update] = useState<Progress>(() => session.starterPending ?
+    [{status:'failed', partial:true, message:'Первое задание сохранено.'}] : []);
   const controller = useRef<AbortController | null>(null);
   const [running, toggle] = useState(false);
   const [opening, cover] = useState(false);
@@ -111,12 +124,13 @@ function LessonPractice(props: Props) {
     controller.current = null;
     toggle(false);
     cover(false);
-    update(items => items.map(p => waiting(p) ? {status:'failed',message:'Загрузка остановлена.'} : p));
+    update(items => items.map(p => waiting(p) ? {...p, status:'failed',message:'Загрузка остановлена.'} : p));
   }
   function begin(ids: number[], focus = true) {
     if (controller.current || !ids.length) return;
-    const replacingCurrent = ids.includes(Math.floor(live.current.index / 6));
-    if (!focus && ids.some(b => live.current.entries.slice(b*6, b*6+6).some(e => e?.text || e?.correct !== undefined)) &&
+    const tail = !focus && live.current.starterPending;
+    const replacingCurrent = ids.includes(Math.floor(live.current.index / 6)) && !(tail && live.current.index === 0);
+    if (!focus && ids.some(b => live.current.entries.slice(tail && b === 0 ? 1 : b*6, b*6+6).some(e => e?.text || e?.correct !== undefined)) &&
         !window.confirm('Заменить задания и ответы в указанных блоках, когда придут новые задания?')) return;
     const c = new AbortController();
     controller.current = c;
@@ -145,7 +159,7 @@ function LessonPractice(props: Props) {
     <div className={'tw-practice px-4 ' + (theme.isLight ? 'tw-light' : '')}>
       <section className={'tw-panel tw-reading ' + theme.cardBg + ' ' + theme.cardBorder + ' ' + theme.textPrimary}>
         <h1 className="text-xl font-bold">{props.lecture.title}</h1>
-        <p>{running ? 'Откроем первый готовый блок. Остальные загрузятся, пока вы решаете.' :
+        <p>{running ? 'Откроем первое готовое задание. Остальные загрузятся, пока вы решаете.' :
           'С чего начнём? Каждый блок можно открыть отдельно. Задания и ответы сохраняются в этом браузере.'}</p>
         <div className="tw-grid">
           {blocks.map((name, j) => (
@@ -225,7 +239,11 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, s, set,
     [],
   );
   function navigate(n: number) {
-    if (busy || waiting(progress[Math.floor(n/6)])) return;
+    if (busy || blocked(progress,n)) return;
+    if (n < 6 && n > 0 && s.starterPending && !s.tasks[n]) {
+      if (!running) begin([0],false);
+      return;
+    }
     if (progress[Math.floor(n/6)]?.status === 'failed' && !s.tasks[n]) {
       if (!running) begin([Math.floor(n/6)], false);
       return;
@@ -350,7 +368,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, s, set,
     edit({ parts, text: parts.map((i) => t.options[i]).join(' ') });
   }
   const next = [...range(index + 1, 47 - index), ...range(0, index)].find(
-    (i) => s.entries[i].correct === undefined && !waiting(progress[Math.floor(i/6)]) && (!running || !!s.tasks[i]),
+    (i) => s.entries[i].correct === undefined && !blocked(progress,i) && (!running || !!s.tasks[i]),
   );
   return (
     <div className="tw-scroll w-full overflow-y-auto min-h-0 flex-1 px-3 py-5">
@@ -377,11 +395,11 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, s, set,
             {blocks.map((name, j) => (
               <button
                 key={name}
-                disabled={busy || !!waiting(progress[j]) || (running && !s.tasks[j*6])}
+                disabled={busy || blocked(progress,j*6) || (running && !s.tasks[j*6])}
                 data-block={j}
                 aria-pressed={b === j}
                 className={button}
-                onClick={() => navigate(j * 6 + s.positions[j])}
+                onClick={() => navigate(j === 0 && progress[0]?.partial ? 0 : j * 6 + s.positions[j])}
               >
                 <span>{name}</span>
                 <small>
@@ -413,13 +431,13 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, s, set,
               {slots.map((n) => (
                 <button
                   className={button}
-                  disabled={busy}
+                  disabled={busy || blocked(progress,n) || !s.tasks[n]}
                   data-slot={n}
                   key={n}
                   aria-pressed={n === index}
                   onClick={() => navigate(n)}
                 >
-                  {(n % 6) + 1}
+                  {blocked(progress,n) ? <LoaderCircle size={15} className="motion-safe:animate-spin" aria-label="Загружаем"/> : (n % 6) + 1}
                   {s.entries[n].correct === undefined
                     ? s.entries[n].text
                       ? ' •'
