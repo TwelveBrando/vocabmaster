@@ -1,3 +1,32 @@
+import { createHash } from 'node:crypto';
+const experiments = new Map(Object.entries({
+  "ace018f15b49ecf5f603c1ae6d0d1e625a88fc64543db90feae8f82811936a86": "gpt-6.1-terra",
+  "b7d09210a5f9b61a9855ff8271a6622960ee5d1cffff048ef8fc6313fb357f31": "gemini-3.8-flash",
+  "b28e724ecf0928635a0f976dd632968998231a5e2903b78f3f5bde1a0ef1983c": "deepseek-v4.1-flash-1017",
+  "26babe9b85b0c5d930b9c1efe7bae2fef86211f20d90c70952d37a4a2dabb0b2": "gpt-6.2-sol",
+  "c307055c4ff31ce7caaebc5f3d3117c7558cb9cf96d5a8cf085b0aee874ff351": "deepseek-v4.1-flash-1214",
+  "0e7930e0efd83811750f4bc8d25ceaab1b9c43335086eacbf1e748dbcef2af0d": "deepseek-v4.1-flash-1017",
+  "170c07078a9293a10f4aba9e0d150f8e4085ff3db838fa90fb098d0232cf5a9e": "gpt-6.2-sol",
+  "927a492a31a795527fa1a2b357c4ee6768f792a4dd2c4b60dc2f98fa9914c068": "deepseek-v4.1-flash-1214",
+  "5fcc8b5d4cf17fc8110b8c3df80ec2c0452cfb22dc7d45f8330f40c0dd90f7be": "gpt-6.1-terra",
+  "10b92ad1afa26ab9153cc8a1310f231f593a66aa1526a81f5cba82008d7565aa": "gemini-3.8-flash",
+  "76fa80db073eeeda0f3dabfda52949158eee625d27dcf865badf02e89e5007f4": "deepseek-v4.1-flash-1214",
+  "8423cc7538abda3e4833042b170bbdb1da0de8ea1644686e9e1c8ef3b383d3da": "gpt-6.1-terra",
+  "40375421053b7740dc43c5cdc96d3ad6194fcf6a423803fdcf8e805068f5cacd": "gemini-3.8-flash",
+  "ca8e7ac5b958f461a0c58af9978cba5348863dec9c552ea7ba5a2f26e7749419": "deepseek-v4.1-flash-1017",
+  "d3aa8c3f45241ddd78340d97bb1e53442ceb5a56b8a791f688ba3a8f667d5b7a": "gpt-6.2-sol",
+  "a530aa9d83ee19ca1bbbd3dded92c874aced24155c949f54b90be759e4e15030": "gemini-3.8-flash",
+  "7a498b78b15875c882f859ca6195e01f13b11322c7f6dcaa0d2ac3d72af5e02d": "deepseek-v4.1-flash-1017",
+  "505b862acedeb42d7c2ea9a6cdb904739849bb4ee3a67d15c63174bd717b6848": "gpt-6.2-sol",
+  "259226a1629d35eec98b4820ea4382b882c025bcb885fed2f945130573a48f00": "deepseek-v4.1-flash-1214",
+  "bbb8b236ad6cf01458e0af34ef4f7683017e92cfd338e8dae4c6cd3a642533d8": "gpt-6.1-terra",
+  "3a3a89648a9ded7d6c4c4363677bd0d6a8457e32f70d08d513a47745e933ccb5": "gpt-6.2-sol",
+  "015e1a4c7bdd7b855eaca9eeccedab9554a80c1f43b5551d9f916cf717e37d1a": "deepseek-v4.1-flash-1214",
+  "18bd0f9dd520ed6808556041c48e426825f32791504d38e21f6f560719d6e112": "gpt-6.1-terra",
+  "332199e2cf11bcebd21607eaae7f3b523009bf39023fea1b8ba1384c1338f913": "gemini-3.8-flash",
+  "b966c06edd9e386b71199f9eecb461f80da9fe731d73c3c1ca482394c4f4b41b": "deepseek-v4.1-flash-1017"
+}));
+const expires = 1797926779783;
 import { units, writingRule } from './course.js';
 import { courseInstruction, courseBatch } from './course-tasks.js';
 import { lessons, blocks, requirements, skillFor } from './pilot.js';
@@ -22,6 +51,7 @@ async function complete(url, key, body, signal) {
     body: JSON.stringify(body),
   });
   if (!response.ok) {
+    if (body.model !== model) console.warn('model status', body.model, response.status);
     if (response.status === 429) {
       const error = Error('quota');
       const seconds = Number(response.headers.get('retry-after'));
@@ -43,11 +73,11 @@ async function complete(url, key, body, signal) {
   }};
 }
 
-export async function anywai(system, data, signal = AbortSignal.timeout(timeoutMs)) {
+export async function anywai(system, data, signal = AbortSignal.timeout(timeoutMs), chosen = model) {
   const generate = !!data.recent;
   const full = data.scope === 'set';
   const {result, stats} = await complete('https://api.anywai.ru/v1/chat/completions', process.env.ANYWAI_API_KEY, {
-    model,
+    model: chosen,
     reasoning_effort: 'none',
     max_completion_tokens: full ? 8500 : 3900,
     response_format: { type: 'json_object' },
@@ -293,6 +323,8 @@ export function grammarRoute(provider = anywai) {
   let reviews = 0, generating = 0;
   return async (req, res) => {
     res.set('Cache-Control', 'no-store');
+    const test = req.body?.compare && Date.now() < expires ? experiments.get(createHash('sha256').update(JSON.stringify(req.body)).digest('hex')) : undefined;
+    if (req.body?.compare && !test) return res.status(400).json({error:'invalid'});
     const { lesson, slot, action, scope, recent = [], task, answer } = req.body || {};
     const i = lessons.indexOf(lesson);
     const invalid = () => res.status(400).json({ error: 'invalid' });
@@ -319,6 +351,7 @@ export function grammarRoute(provider = anywai) {
     if (provider === anywai && !process.env.ANYWAI_API_KEY?.trim())
       return res.status(503).json({ error: 'unconfigured' });
     const now = Date.now();
+    const stats = [];
     const generate = action === 'generate';
     // Each legacy set fans out to two provider calls. Leave two slots for single items.
     const cost = generate && unit && scope === 'set' ? 2 : 1;
@@ -352,9 +385,8 @@ export function grammarRoute(provider = anywai) {
         : writingPrompt + ' If errors are present, never claim all forms are correct. Give one short specific Russian tip.';
       const data = generate ? { scope, recent } : { ...meta, task, answer, categories };
       const signal = AbortSignal.any([disconnected.signal, AbortSignal.timeout(generate && scope === 'set' ? 100000 : timeoutMs)]);
-      const stats = [];
       const ask = async (prompt, input) => {
-        const response = await provider(prompt, input, signal);
+        const response = await provider(prompt, input, signal, test || model);
         if (provider !== anywai) return response;
         stats.push(response.stats);
         return response.result;
@@ -400,9 +432,9 @@ export function grammarRoute(provider = anywai) {
         }
       }
       if (provider === anywai) {
-        res.set('X-Grammar-Model', model);
+        res.set('X-Grammar-Model', test || model);
         const sum = field => stats.some(s => s[field] === null) ? null : stats.reduce((total,s) => total + s[field],0);
-        checked.api = { model, tokens:sum('tokens'), input:sum('input'), output:sum('output'),
+        checked.api = { model:test || model, tokens:sum('tokens'), input:sum('input'), output:sum('output'),
           confirmed:stats.every(s => s.confirmed), requests:stats.length, ms:Date.now() - now };
       }
       return res.json(checked);
@@ -421,7 +453,7 @@ export function grammarRoute(provider = anywai) {
         e instanceof SyntaxError || ['schema','invalid evidence','mismatch','no candidates'].includes(e?.message)
           ? 'format' : 'unavailable';
       if (provider === anywai) console.warn('grammar', action, generate ? scope : 'answer', slot, error, Date.now() - now);
-      return res.status(503).json({ error });
+      return res.status(503).json({ error, ...(test ? {api:{model:test,...stats[0],ms:Date.now()-now}} : {}) });
     } finally {
       res.off?.('close', cancel);
       if (generate) generating -= cost;
