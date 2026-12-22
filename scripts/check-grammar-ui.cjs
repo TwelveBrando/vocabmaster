@@ -72,6 +72,37 @@ app.whenReady().then(async () => {
   assert.equal(await run('window.calls'),2);
   assert.match(await text(),/1\/48/);
   await fits('.tw-panel');
-  log('PASS course, navigation, narrow layout, 9 blocks, writing draft, local score, resume without API');
+  await click('К лекции');
+  await run('localStorage.removeItem("tw_practice_v1_lecture_a1_9_1")');
+  await click('Перейти к упражнениям');
+  await run(`
+    window.delayed = {};
+    window.sent = [];
+    window.mock = window.fetch;
+    window.fetch = async (url, opts) => {
+      const body=JSON.parse(opts.body);
+      window.sent.push(body.slot);
+      if(body.slot!==6) await new Promise(resolve=>{window.delayed[body.slot]=resolve});
+      return window.mock(url,opts);
+    }; true`);
+  await click('Создать весь комплект');
+  assert.equal(await run('window.sent.join(",")'),'0,6,12');
+  assert.equal(await run('document.querySelector("[data-block=\\"1\\"]").getAttribute("aria-pressed")'),'true');
+  await run('const field=document.querySelector("input[aria-label=Ответ]");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(field,"is");field.dispatchEvent(new Event("input",{bubbles:true}))');
+  await delay(120);
+  await run('window.delayed[0]()');
+  await delay(150);
+  assert.equal(await run('document.querySelector("input[aria-label=Ответ]").value'),'is');
+  await click('Проверить');
+  assert.match(await text(),/Верно/);
+  await run('window.delayed[12]()');
+  await delay(140);
+  assert.match(await text(),/1\/48/);
+  await click('Остановить загрузку');
+  await run('window.delayed[18]();window.delayed[24]()');
+  await delay(160);
+  assert.equal(await run('window.sent.length'),5);
+  await fits('.tw-panel');
+  log('PASS queue, input and answer during generation, cancellation, course, navigation, narrow layout, 9 blocks, writing draft, local score, resume without API');
   server.close();win.destroy();app.exit(0);
 }).catch(error=>{log(error.stack);app.exit(1)});

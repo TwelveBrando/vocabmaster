@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { RefreshMenu } from './RefreshMenu';
-import { ArrowLeft, Check, ChevronRight } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, LoaderCircle, Clock3, RotateCw } from 'lucide-react';
 import type { UITheme } from '../../types';
 import type { GrammarLecture } from '../../types/grammar';
 import { THEMES } from '../../styles/themes';
@@ -8,6 +8,8 @@ import { grammarService } from '../../services/grammarService';
 import { blocks, matchAnswer } from '../../../web/lib/pilot.js';
 import {
   grammarModel,
+  generateBlocks,
+  type BlockProgress,
   readSession,
   persist,
   regenerate,
@@ -53,50 +55,110 @@ function Feedback({ review: r }: { review: Review }) {
 export function PilotPractice(props: Props) {
   return <LessonPractice key={props.lecture.id} {...props} />;
 }
+type Progress = Array<BlockProgress | undefined>;
+const waiting = (p?: BlockProgress) => p && ['queued','loading','retry'].includes(p.status);
+function Indicator({item}: {item: BlockProgress}) {
+  if (item.status === 'ready') return <Check size={15} aria-label="Готово" />;
+  if (item.status === 'queued') return <Clock3 size={15} aria-label="В очереди" />;
+  if (item.status === 'failed') return <RotateCw size={15} aria-label="Повторить загрузку" />;
+  return <LoaderCircle size={16} className="motion-safe:animate-spin" aria-label={item.status === 'retry' ? 'Повторяем запрос' : 'Загружаем'} />;
+}
+interface LoadingProps {
+  progress: Progress;
+  running: boolean;
+  begin: (ids: number[], focus?: boolean) => void;
+  stop: () => void;
+}
+function GenerationStatus({progress, running, begin, stop, busy = false}: LoadingProps & {busy?:boolean}) {
+  const ready = progress.filter(x => x?.status === 'ready');
+  const failed = progress.flatMap((p,b) => p?.status === 'failed' ? [b] : []);
+  const tokens = ready.reduce((sum,p) => sum + (p?.tokens ?? 0), 0);
+  const retry = progress.some(x => x?.status === 'retry');
+  const total = progress.filter(Boolean).length;
+  if (!total) return null;
+  return <div className="text-sm grid gap-2">
+    <div role="status" className="flex flex-wrap gap-2 items-center">
+      <span>{grammarModel} · Готово блоков {ready.length}/{total}{retry ? ' · Повторяем запрос' : ''}</span>
+      {tokens > 0 && <span>· {tokens} токенов за готовые блоки</span>}
+      {running && <button className="underline" onClick={stop}>Остановить загрузку</button>}
+    </div>
+    {!!failed.length && <div className="flex flex-wrap gap-2 items-center">
+      <span>Без изменений — {failed.map(b=>b+1).join(', ')}. {progress[failed[0]]?.message}</span>
+      {!running && <button className="tw-button" disabled={busy} onClick={() => begin(failed, false)}>
+        <RotateCw size={15}/> Повторить только эти блоки
+      </button>}
+    </div>}
+  </div>;
+}
 function LessonPractice(props: Props) {
   const lesson = props.lecture.id;
-  const [start, ready] = useState(() => readSession(lesson));
-  const [selection, select] = useState<number[] | null>(() => start.tasks.length && !start.source ? range(0, 49) : null);
-  const [error, warn] = useState('');
-  const [api, setApi] = useState<ApiInfo>();
-  const [seconds, tick] = useState(0);
+  const [session, render] = useState(() => readSession(lesson));
+  const live = useRef(session);
+  const current = () => live.current;
+  const [storage, stored] = useState(true);
+  function set(next: Session) {
+    live.current = next;
+    stored(persist(lesson, next));
+    render(next);
+  }
+  const [progress, update] = useState<Progress>([]);
+  const controller = useRef<AbortController | null>(null);
+  const [running, toggle] = useState(false);
+  const [opening, cover] = useState(false);
   const theme = THEMES[props.currentTheme] || THEMES.cyber_oasis;
-  useEffect(() => {
-    if (!selection || start.source === 'anywai') return;
+  function stop() {
+    controller.current?.abort();
+    controller.current = null;
+    toggle(false);
+    cover(false);
+    update(items => items.map(p => waiting(p) ? {status:'failed',message:'Загрузка остановлена.'} : p));
+  }
+  function begin(ids: number[], focus = true) {
+    if (controller.current || !ids.length) return;
+    const replacingCurrent = ids.includes(Math.floor(live.current.index / 6));
+    if (!focus && ids.some(b => live.current.entries.slice(b*6, b*6+6).some(e => e?.text || e?.correct !== undefined)) &&
+        !window.confirm('Заменить задания и ответы в указанных блоках, когда придут новые задания?')) return;
     const c = new AbortController();
-    const clock = setInterval(() => tick(n => n + 1), 1000);
-    // Defer the paid call until after React's StrictMode mount probe.
-    const timer = setTimeout(() => {
-      regenerate(start, lesson, selection, c.signal).then(result => {
-        if (c.signal.aborted) return;
-        setApi(result.api);
-        ready(result.next);
-      }).catch(err => {
-        clearInterval(clock);
-        if (!c.signal.aborted) { warn(err.message); select(null); }
-      });
-    }, 0);
-    return () => { clearTimeout(timer); clearInterval(clock); c.abort(); };
-  }, [start, lesson, selection]);
-  if (start.source === 'anywai') return <Practice {...props} initial={start} api={api} />;
+    controller.current = c;
+    toggle(true);
+    cover((focus && ids.length === 9) || (!focus && replacingCurrent));
+    update(previous => blocks.map((_,b) => ids.includes(b) ? {status:'queued'} : focus ? undefined : previous[b]));
+    const report = (b: number, p: BlockProgress) => {
+      if (!c.signal.aborted) update(items => items.map((old,j) => j === b ? p : old));
+    };
+    void generateBlocks(lesson, ids, c.signal, current, next => {
+      set(next);
+      cover(false);
+    }, report, focus).finally(() => {
+      if (controller.current === c) {
+        controller.current = null;
+        toggle(false);
+        cover(false);
+      }
+    });
+  }
+  useEffect(() => () => controller.current?.abort(), []);
+  const generation = {progress, running, begin, stop};
+  if (session.source === 'anywai' && !opening)
+    return <Practice {...props} {...generation} s={session} set={set} current={current} storage={storage}/>;
   return (
     <div className={'tw-practice px-4 ' + (theme.isLight ? 'tw-light' : '')}>
       <section className={'tw-panel tw-reading ' + theme.cardBg + ' ' + theme.cardBorder + ' ' + theme.textPrimary}>
         <h1 className="text-xl font-bold">{props.lecture.title}</h1>
-        <p>С чего начнём? Каждый блок можно открыть отдельно. Задания и ответы сохраняются в этом браузере.</p>
+        <p>{running ? 'Откроем первый готовый блок. Остальные загрузятся, пока вы решаете.' :
+          'С чего начнём? Каждый блок можно открыть отдельно. Задания и ответы сохраняются в этом браузере.'}</p>
         <div className="tw-grid">
           {blocks.map((name, j) => (
-            <button type="button" className="tw-button" key={name} disabled={!!selection}
-              onClick={() => { tick(0); warn(''); select(range(j * 6, j === 8 ? 1 : 6)); }}>
-              <span>{name}</span><small>{j === 8 ? '✎' : '6'}</small>
+            <button type="button" className="tw-button" key={name} disabled={running}
+              onClick={() => begin([j])}>
+              <span>{name}</span><small>{progress[j] ? <Indicator item={progress[j]} /> : j === 8 ? '✎' : '6'}</small>
             </button>
           ))}
         </div>
-        {selection && <p role="status">{grammarModel} · {selection.length === 49 ? 'Весь комплект' : blocks[selection[0] / 6]} · {seconds} с</p>}
-        {error && <p role="alert">{error}</p>}
+        <GenerationStatus {...generation}/>
         <div className="flex flex-wrap gap-2">
           <button className="tw-button" onClick={props.onBackToLecture}><ArrowLeft size={15} /> К лекции</button>
-          <button className="tw-button" disabled={!!selection} onClick={() => { tick(0); warn(''); select(range(0,49)); }}>
+          <button className="tw-button" disabled={running} onClick={() => begin(range(0,9))}>
             Создать весь комплект
           </button>
         </div>
@@ -113,15 +175,20 @@ function receipt(action: string, api?: ApiInfo) {
   return api ? action + ' · ' + grammarModel + ' через AnyWAI · ' + (api.ms / 1000).toFixed(1) + ' с' +
     (api.tokens ? ' · ' + api.tokens + ' токенов API' : '') : '';
 }
-function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial, api }: Props & { initial: Session; api?: ApiInfo }) {
+interface PracticeProps extends Props, LoadingProps {
+  s: Session;
+  set: (s:Session) => void;
+  current: () => Session;
+  storage: boolean;
+}
+function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, s, set, current, storage, ...generation }: PracticeProps) {
   const lesson = lecture.id,
     theme = THEMES[currentTheme] || THEMES.cyber_oasis;
-  const [s, set] = useState(initial);
+  const {running, progress, begin} = generation;
   const [error, warn] = useState(''),
     [pending, loading] = useState(''),
-    [notice, report] = useState(() => receipt('Задания готовы', api)),
-    [elapsed, tick] = useState(0),
-    [storage, stored] = useState(true);
+    [notice, report] = useState(''),
+    [elapsed, tick] = useState(0);
   const active = useRef<AbortController | null>(null);
   const busy = !!pending;
   function showResult(action: string, api?: ApiInfo) {
@@ -146,9 +213,6 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
     document.querySelector('.vocabmaster-scroll')?.scrollTo(0, 0);
   }, []);
   useEffect(() => {
-    stored(persist(lesson, s));
-  }, [lesson, s]);
-  useEffect(() => {
     if (!pending) return;
     const start = Date.now();
     const timer = setInterval(() => tick(Math.floor((Date.now() - start) / 1000)), 1000);
@@ -161,8 +225,13 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
     [],
   );
   function navigate(n: number) {
-    if (busy) return;
+    if (busy || waiting(progress[Math.floor(n/6)])) return;
+    if (progress[Math.floor(n/6)]?.status === 'failed' && !s.tasks[n]) {
+      if (!running) begin([Math.floor(n/6)], false);
+      return;
+    }
     if (!s.tasks[n]) {
+      if (running) return;
       const group = Math.floor(n / 6);
       void run('Готовим блок «' + blocks[group] + '»', async signal => {
         const {next, api} = await regenerate(s, lesson, range(group * 6, group === 8 ? 1 : 6), signal);
@@ -186,16 +255,16 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
       requestAnimationFrame(() => document.querySelector('.tw-question')?.scrollIntoView({ block: 'start' }));
   }
   function edit(value: Entry) {
-    const entries = s.entries.slice();
+    const entries = current().entries.slice();
     entries[index] = value;
     report('');
     warn('');
-    set({ ...s, entries });
+    set({ ...current(), entries });
   }
   function save(correct: boolean, review?: Review) {
-    const entries = s.entries.slice();
+    const entries = current().entries.slice();
     entries[index] = { ...e, correct, review };
-    const next = { ...s, entries };
+    const next = { ...current(), entries };
     if (writing && review) {
       next.writing = [...s.writing, { at: Date.now(), correct, found: review.found, total: review.total }];
     } else if (!s.completed && entries.slice(0, 48).every((x) => x.correct !== undefined)) {
@@ -232,6 +301,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
       const review = (await request(
         { action: 'review', lesson, slot: index, task: t.prompt + ' ' + t.question, answer: e.text, allowAnywai: true },
         signal,
+        () => loading('Повторяем проверку'),
       )) as Review;
       if (signal.aborted) return;
       if (
@@ -246,7 +316,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
     });
   }
   function renew(target: number[], same = false) {
-    if (busy || active.current) return;
+    if (busy || active.current || running) return;
     if (
       target.some((i) => s.entries[i].text || s.entries[i].correct !== undefined) &&
       (target.length > 1 || !answered) &&
@@ -265,6 +335,10 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
       set(resetEntries(s, false));
       return;
     }
+    if (target.length === 49) {
+      begin(range(0,9));
+      return;
+    }
     void run('Генерируем ' + (target.length === 1 ? 'задание' : target.length + ' заданий'), async (signal) => {
       const {next, api} = await regenerate(s, lesson, target, signal);
       if (signal.aborted) return;
@@ -276,7 +350,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
     edit({ parts, text: parts.map((i) => t.options[i]).join(' ') });
   }
   const next = [...range(index + 1, 47 - index), ...range(0, index)].find(
-    (i) => s.entries[i].correct === undefined,
+    (i) => s.entries[i].correct === undefined && !waiting(progress[Math.floor(i/6)]) && (!running || !!s.tasks[i]),
   );
   return (
     <div className="tw-scroll w-full overflow-y-auto min-h-0 flex-1 px-3 py-5">
@@ -303,7 +377,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
             {blocks.map((name, j) => (
               <button
                 key={name}
-                disabled={busy}
+                disabled={busy || !!waiting(progress[j]) || (running && !s.tasks[j*6])}
                 data-block={j}
                 aria-pressed={b === j}
                 className={button}
@@ -311,7 +385,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
               >
                 <span>{name}</span>
                 <small>
-                  {!s.tasks[j * 6] ? 'Создать' : j === 8
+                  {waiting(progress[j]) ? <Indicator item={progress[j]!}/> : !s.tasks[j * 6] ? (progress[j]?.status === 'failed' ? 'Повторить' : 'Создать') : j === 8
                     ? s.entries[48].correct === undefined
                       ? '✎'
                       : s.entries[48].correct
@@ -322,6 +396,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
               </button>
             ))}
           </nav>
+          <GenerationStatus {...generation} busy={busy}/>
           {pending.startsWith('Готовим блок') && <p role="status" className="text-sm">{pending} · {elapsed} с</p>}
           {!storage && (
             <p role="alert">Браузер не сохраняет данные. Не закрывайте страницу до окончания занятия.</p>
@@ -461,7 +536,7 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
           <div className="flex flex-wrap gap-2 justify-between">
             <RefreshMenu
               light={!!theme.isLight}
-              disabled={busy}
+              disabled={busy || running}
               writing={writing}
               total={49}
               onSelect={scope => renew(scope === 'set' ? range(0, 49) : scope === 'block' ? slots : [index])}
@@ -502,11 +577,11 @@ function Practice({ lecture, currentTheme, onBackToLecture, onBackToHub, initial
           {(done > 0 || s.entries.some(entry => entry.text)) && (
             <div className="flex flex-wrap gap-4 text-sm">
               {score < done && (
-                <button disabled={busy} onClick={() => { report(''); warn(''); set(resetEntries(s, true)); }}>
+                <button disabled={busy || running} onClick={() => { report(''); warn(''); set(resetEntries(s, true)); }}>
                   Повторить ошибки
                 </button>
               )}
-              <button disabled={busy} onClick={() => renew(range(0, 49), true)}>
+              <button disabled={busy || running} onClick={() => renew(range(0, 49), true)}>
                 Очистить ответы без генерации
               </button>
             </div>

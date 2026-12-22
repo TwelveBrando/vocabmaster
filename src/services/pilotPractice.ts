@@ -52,7 +52,7 @@ export function readSession(lesson: string): Session {
       return saved.source === 'anywai' ? saved : {
         ...saved,
         // Existing responses stay paired with the questions they answered.
-        tasks: saved.tasks.filter((_: Task, i: number) => saved.entries[i].text || saved.entries[i].correct !== undefined),
+        tasks: saved.tasks.map((t: Task, i: number) => saved.entries[i].text || saved.entries[i].correct !== undefined ? t : null),
       };
   } catch {
     /* start in memory */
@@ -161,9 +161,47 @@ export function resetEntries(s: Session, mistakes: boolean) {
     entries: s.entries.map((e, i) => (!mistakes || (i < 48 && e.correct === false) ? blank() : e)),
   };
 }
-const endpoint = (import.meta.env?.VITE_API_URL || '/api').replace(/\/$/, '') + '/grammar';
+const endpoint = ['twelvewise.ru', 'www.twelvewise.ru'].includes(globalThis.location?.hostname)
+  ? '/api/grammar'
+  : (import.meta.env?.VITE_API_URL || '/api').replace(/\/$/, '') + '/grammar';
 
-export async function request(body: Record<string, unknown>, signal: AbortSignal) {
+export class PracticeError extends Error {
+  code: string;
+  delay: number;
+  constructor(message: string, code: string, delay = 0) {
+    super(message);
+    this.code = code;
+    this.delay = delay;
+  }
+}
+function waitForRetry(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted();
+    const timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, ms);
+    function abort() { clearTimeout(timer); reject(signal.reason); }
+    signal.addEventListener('abort', abort, {once:true});
+  });
+}
+
+export async function request(body: Record<string, unknown>, signal: AbortSignal, retrying?: () => void) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await send(body, signal);
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!(error instanceof PracticeError)) throw error;
+      const busy = error.code === 'busy';
+      const transient = ['network','timeout','upstream','format','incomplete'].includes(error.code);
+      const shortQuota = error.code === 'quota' && error.delay > 0 && error.delay <= 15;
+      if ((!busy && !transient && !shortQuota) || attempt >= (busy ? 4 : 1) ||
+          globalThis.navigator?.onLine === false || body.scope === 'set') throw error;
+      retrying?.();
+      await waitForRetry((error.delay || (busy ? 2 ** attempt : 2)) * 1000 + Math.random() * 500, signal);
+    }
+  }
+}
+
+async function send(body: Record<string, unknown>, signal: AbortSignal) {
   const generating = body.action === 'generate';
   const kept = generating && !(body.recent as string[] | undefined)?.length ? 'Попробуйте ещё раз.' : generating ? 'Задания и ответы сохранены.' : 'Ответ остался в поле ввода.';
   let message = 'Не удалось связаться с сервисом. ' + kept;
@@ -177,6 +215,7 @@ export async function request(body: Record<string, unknown>, signal: AbortSignal
     });
     if (!res.ok) {
       const details = await res.json().catch(() => null);
+      const code = details?.error || (res.status >= 500 ? 'upstream' : 'invalid');
       if (res.status === 429 && details?.error === 'quota') {
         const seconds = details.retryAfter;
         const delay = Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 0;
@@ -184,6 +223,7 @@ export async function request(body: Record<string, unknown>, signal: AbortSignal
         message = 'Сервис проверки временно ограничил запросы. ' + kept + ' Попробуйте ' + when;
       } else {
         const messages: Record<string, string> = {
+          upstream: 'Сервис временно недоступен.',
           busy: 'Сервер занят. Попробуйте через несколько секунд.',
           timeout: grammarModel + ' не успел ответить.',
           incomplete: grammarModel + ' вернул незаконченный ответ.',
@@ -194,28 +234,31 @@ export async function request(body: Record<string, unknown>, signal: AbortSignal
         };
         message = (messages[details?.error] || 'Ошибка сервиса.') + ' ' + kept;
       }
-      throw Error('unavailable');
+      throw new PracticeError(message, code, Number(details?.retryAfter) || 0);
     }
     const result = await res.json();
     if (result?.api?.model && result.api.model !== grammarModelId) {
       message = 'Модель на сервере обновляется. Попробуйте чуть позже. ' + kept;
-      throw Error('model mismatch');
+      throw new PracticeError(message, 'model');
     }
     return result;
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'TimeoutError') throw Error(grammarModel + ' не успел ответить. ' + kept);
-    throw Error(message);
+    signal.throwIfAborted();
+    if (error instanceof PracticeError) throw error;
+    if (error instanceof DOMException && error.name === 'TimeoutError')
+      throw new PracticeError(grammarModel + ' не успел ответить. ' + kept, 'timeout');
+    throw new PracticeError(message, 'network');
   }
 }
 
 // Send only scene keywords. Answers and drafts never enter generation prompts.
-export async function regenerate(s: Session, lesson: string, slots: number[], signal: AbortSignal) {
+export async function regenerate(s: Session, lesson: string, slots: number[], signal: AbortSignal, latest?: () => Session, retrying?: () => void, commit?: (next: Session, api: ApiInfo) => void) {
   const scope = slots.length === 49 ? 'set' : slots.length === 6 ? 'block' : 'item';
   const recent = [...new Set([...s.tasks.filter(available), ...s.history.slice().reverse()]
     .filter(t => scope === 'set' || (t.slot === 48) === (slots[0] === 48))
     .map(t => (t.slot === 48 || !lessons.includes(lesson) ? t.scene : t.words.join(' ') || t.scene).slice(0, t.slot === 48 ? 38 : 60)))]
-    .slice(0, 120);
-  const batch: Batch = await request({ action: 'generate', scope, lesson, slot: slots[0], recent }, signal);
+    .slice(0, scope === 'set' ? 100 : 60);
+  const batch: Batch = await request({ action: 'generate', scope, lesson, slot: slots[0], recent }, signal, retrying);
   signal.throwIfAborted();
   if (scope === 'set' && batch?.groups && batch.api && batch.missingBlocks?.length) {
     batch.api.missingBlocks = batch.missingBlocks;
@@ -223,7 +266,64 @@ export async function regenerate(s: Session, lesson: string, slots: number[], si
     if (!slots.length) throw Error('Нет готовых блоков. Ответы сохранены.');
   }
   const next = batch?.api?.model && (batch.groups || (Array.isArray(batch.rows) && Array.isArray(batch.topics)))
-    ? replace(s, lesson, slots, batch) : null;
-  if (!next) throw Error(grammarModel + ' не дал достаточно разных заданий. Задания и ответы сохранены.');
+    ? replace(latest?.() ?? s, lesson, slots, batch) : null;
+  if (!next) throw new PracticeError(grammarModel + ' не дал достаточно разных заданий. Задания и ответы сохранены.', 'duplicate');
+  commit?.(next, batch.api);
   return {next, api: batch.api};
+}
+
+export type BlockStatus = 'queued' | 'loading' | 'retry' | 'ready' | 'failed';
+export interface BlockProgress {
+  status: BlockStatus;
+  message?: string;
+  tokens?: number | null;
+}
+export function blockSlots(b: number) {
+  return Array.from({length: b === 8 ? 1 : 6}, (_, i) => b * 6 + i);
+}
+
+// Requests may finish out of order. Always merge against the latest edits and model results.
+export async function generateBlocks(
+  lesson: string, ids: number[], signal: AbortSignal,
+  current: () => Session, commit: (session: Session) => void,
+  progress: (b: number, status: BlockProgress) => void,
+  focusFirst = true,
+) {
+  const queue = [...new Set(ids)];
+  let stopped = false;
+  let failures = 0;
+  let first = focusFirst;
+  const worker = async () => {
+    while (queue.length && !signal.aborted && !stopped) {
+      const b = queue.shift()!;
+      const retrying = () => progress(b, {status:'retry'});
+      progress(b, {status:'loading'});
+      try {
+        const load = () => regenerate(current(), lesson, blockSlots(b), signal, current, retrying, (next, api) => {
+          const previous = current();
+          if (!first && previous.tasks[previous.index] && Math.floor(previous.index / 6) !== b)
+            next.index = previous.index;
+          first = false;
+          failures = 0;
+          commit(next);
+          progress(b, {status:'ready', tokens:api.tokens});
+        });
+        try { await load(); }
+        catch (error) {
+          if (!(error instanceof PracticeError) || error.code !== 'duplicate' || signal.aborted) throw error;
+          retrying();
+          await load();
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        progress(b, {status:'failed', message:error instanceof Error ? error.message : 'Повторите загрузку.'});
+        if (++failures >= 3 || (error instanceof PracticeError &&
+            ['quota','invalid','unconfigured','model','unavailable','refresh','network','busy'].includes(error.code))) {
+          stopped = true;
+          for (const id of queue.splice(0)) progress(id, {status:'failed', message:'Загрузка приостановлена.'});
+        }
+      }
+    }
+  };
+  await Promise.all([worker(), worker()]);
 }

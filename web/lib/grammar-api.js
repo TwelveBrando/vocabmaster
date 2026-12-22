@@ -411,10 +411,11 @@ export function grammarRoute(provider = anywai) {
         return res.status(429).json({ error: 'quota' });
       }
       const error = e?.name === 'TimeoutError' ? 'timeout' :
+        e?.message === 'upstream' ? 'upstream' :
         e?.message === 'incomplete' ? 'incomplete' :
         e instanceof SyntaxError || ['schema','invalid evidence','mismatch','no candidates'].includes(e?.message)
           ? 'format' : 'unavailable';
-      if (provider === anywai) console.warn('grammar', action, error);
+      if (provider === anywai) console.warn('grammar', action, generate ? scope : 'answer', slot, error, Date.now() - now);
       return res.status(503).json({ error });
     } finally {
       if (generate) generating--;

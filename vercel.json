@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/grammar",
+      "destination": "https://vocabmaster-api-pi.vercel.app/api/grammar"
+    }
+  ]
+}
